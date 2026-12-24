@@ -94,3 +94,16 @@ test('page head: a US location line is outside unless the page also names an all
   assert.equal(headLocationVerdict('Engineer\nLocation: New York\n\nWe also hire in Berlin, Germany.', euFilter).outside, false);
   assert.equal(headLocationVerdict('Research Fellow\n\n- No omics experience (RNA-Seq, ATAC-Seq, MS) and a long line here', euFilter).outside, false);
 });
+
+test('works with a block-list filter as well as an allow list', () => {
+  // Block-list style: everything passes except places outside Europe it names.
+  const blockFilter = (l) => !/united states|usa|canada|india|australia|china/i.test(String(l));
+  for (const f of [euFilter, blockFilter]) {
+    for (const known of ['Boston, MA, USA', 'Houston TX', 'Sydney, Australia', 'Austin, TX'])
+      assert.equal(locationVerdict({ known }, f).outside, true, `${known} should be outside`);
+    for (const known of ['Antarctica', 'Kerguelen Islands', 'Crozet', 'South Georgia', 'Svalbard, Norway', 'Neumayer Station III', 'Tromsø, Norway', 'Cambridge, United Kingdom', 'Zwaag, NH, NL', 'Tbilisi, Georgia', 'Vilnius, Lithuania', 'London, UK, Berlin, MD, USA'])
+      assert.equal(locationVerdict({ known }, f).outside, false, `${known} should be kept`);
+    assert.equal(headLocationVerdict('Nurse\nLocation: Boston, MA, USA\n\nAbout us', f).outside, true);
+    assert.equal(headLocationVerdict('Field engineer\nLocation: Neumayer Station III, Antarctica\n\nAbout us', f).outside, false);
+  }
+});

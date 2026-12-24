@@ -200,13 +200,22 @@ export function clearlyOutsideEurope(loc, country = '') {
   const c = String(country || '').trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(c)) return !EUROPE_ISO.has(c);
   const l = `${loc || ''} ${country || ''}`;
-  if (!l.trim() || EUROPE_WORDS.test(l)) return false;
+  if (!l.trim() || EUROPE_WORDS.test(l) || POLAR.test(l)) return false;
   // "Zwaag, NH, NL": a European country code among the parts wins over a look-alike state code.
   if (l.split(/[\s,;·|/()]+/).some((t) => /^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t) && !US_STATES.includes(t))) return false;
   return NON_EUROPE.test(l) || NON_EUROPE_ISO3.test(l) || NON_EUROPE_PLACES.test(l) || US_STATE_NAMES.test(l) || CITY_STATE.test(String(loc || ''));
 }
 // A part that is a European ISO code ("NL", "DE") or a European country word.
-function europeanPart(x) { const t = String(x).trim(); return (/^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t)) || EUROPE_WORDS.test(t); }
+const EUROPE_NAMES = /\b(germany|deutschland|norway|norge|sweden|sverige|denmark|danmark|finland|suomi|iceland|ireland|united kingdom|great britain|england|scotland|wales|northern ireland|netherlands|nederland|holland|belgium|belgi[eë]|luxembourg|france|switzerland|schweiz|suisse|austria|[öo]sterreich|italy|italia|spain|espa[ñn]a|portugal|greece|cyprus|malta|poland|polska|czech|czechia|slovakia|hungary|slovenia|croatia|serbia|bosnia|montenegro|albania|north macedonia|kosovo|bulgaria|romania|moldova|ukraine|lithuania|latvia|estonia|monaco|liechtenstein|andorra|san marino|svalbard|faroe|greenland|berlin|london|paris|oslo|troms[øo]|bergen|trondheim|lisbon|lisboa|amsterdam|vienna|wien|zurich|z[üu]rich|munich|m[üu]nchen|hamburg|copenhagen|stockholm|helsinki|dublin|madrid|barcelona|rome|milan|prague|praha|warsaw|vilnius|riga|tallinn|budapest)\b/i;
+// Polar and sub-Antarctic stations and territories are never "outside" for this check.
+const POLAR = /\b(antarctic[a]?|kerguelen|crozet|south georgia|svalbard|neumayer|bouvet|heard island|south shetland|ny-[åa]lesund|longyearbyen|jan mayen)\b/i;
+function europeanPart(x) { const t = String(x).trim(); return (/^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t)) || EUROPE_WORDS.test(t) || EUROPE_NAMES.test(t); }
+// A place names Europe (or a polar station) somewhere in it.
+function namesEurope(place) { const p = String(place || ''); return POLAR.test(p) || EUROPE_WORDS.test(p) || EUROPE_NAMES.test(p) || p.split(/[\s,;·|/()]+/).some((t) => /^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t) && !US_STATES.includes(t)); }
+// An allow-list filter rejects a made-up place; a block-list filter lets it through.
+// Only an allow list says anything positive about a single part such as "Boston".
+let allowStyle = null;
+function filterIsAllowList(filter) { if (allowStyle === null || filter !== locFilter) allowStyle = !filter('Atlantis Nowhereland'); return allowStyle; }
 let locFilter = null;
 function machineLocationFilter() {
   if (locFilter) return locFilter;
@@ -258,8 +267,13 @@ export function locationVerdict({ known = '', text = '', ld = [] } = {}, filter 
   const ldCountry = (p) => (ld.find((x) => [x.place, x.country].filter(Boolean).join(', ') === p) || {}).country || '';
   // A place list keeps the role when any one of its parts passes the filter
   // ("London, UK, Berlin, MD, USA" names London). Bare remote words do not count.
-  const partPasses = (p) => p.split(/\s*[,;·|/]\s*|\s+-\s+/).map((x) => x.trim()).filter((x) => x && !/^(remote|hybrid|worldwide|anywhere|global|on-?site)$/i.test(x)).some((x) => europeanPart(x) || (filter(x) && !clearlyOutsideEurope(x)));
-  const all = places.every((p) => !filter(p) && !partPasses(p) && clearlyOutsideEurope(p, ldCountry(p)));
+  // Whole place first: clearly outside Europe and naming no European place means outside,
+  // whatever the filter style. Per-part passes count only for an allow-list filter.
+  const allow = filterIsAllowList(filter);
+  const partPasses = (p) => allow && p.split(/\s*[,;·|/]\s*|\s+-\s+/).map((x) => x.trim()).filter((x) => x && !/^(remote|hybrid|worldwide|anywhere|global|on-?site)$/i.test(x)).some((x) => filter(x) && !clearlyOutsideEurope(x));
+  // A bare remote part ("Fully Remote · Buenos Aires") leaves open where one may work from: keep.
+  const bareRemote = (p) => p.split(/\s*[,;·|/()]\s*|\s+-\s+/).some((x) => /^(fully |100% )?(remote|worldwide|anywhere|global)( first| friendly)?$/i.test(x.trim()));
+  const all = places.every((p) => clearlyOutsideEurope(p, ldCountry(p)) && !namesEurope(p) && !bareRemote(p) && !partPasses(p) && (!allow || !filter(p)));
   return { outside: all, where: places.join(' / ') };
 }
 
@@ -278,7 +292,8 @@ export function headLocationVerdict(text, filter = machineLocationFilter()) {
   // ("Office: Dubai · Remote: France, Germany", or a Berlin base mentioned further down).
   const body = String(text || '').slice(0, KEEP_SCAN_CHARS);
   const parts = body.split(/\s*[\n,;·/()|:]\s*|\s+-\s+|\s+(?:and|or|und|oder)\s+/).map((x) => x.replace(/^[#*\s-]+|\*+|[.!?]+$/g, '').trim()).filter((x) => x && x.split(/\s+/).length <= 4 && !/^(remote|hybrid|worldwide|anywhere|global|on-?site|fulltime|full-time|parttime)$/i.test(x));
-  if (parts.some((x) => europeanPart(x) || (filter(x) && !clearlyOutsideEurope(x)))) return { outside: false, where: '' };
+  const allow = filterIsAllowList(filter);
+  if (POLAR.test(body) || parts.some((x) => europeanPart(x) || (allow && filter(x) && !clearlyOutsideEurope(x)))) return { outside: false, where: '' };
   const hit = lines.find((l) => clearlyOutsideEurope(l));
   if (!hit) return { outside: false, where: '' };
   if (/\bremote\b/i.test(head) && EUROPE_WORDS.test(String(text || '').slice(0, 3000))) return { outside: false, where: '' };
