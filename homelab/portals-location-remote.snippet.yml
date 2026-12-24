@@ -1,0 +1,26 @@
+# Paste into portals.yml under location_filter: the four lines go at the end of `allow:`,
+# `block:` is a new key at the same level as `allow:`. Tested 2026-12-24.
+  allow:
+    # ...your countries and cities...
+    # Remote: a bare Remote / Worldwide / Anywhere /
+    # Global passes; remote limited to a non-European region is blocked below
+    # (always_allow still wins, so "Remote, US or Europe" passes). Haiku judges the rest.
+    - "Remote"
+    - "Worldwide"
+    - "Anywhere"
+    - "Global"
+  block:
+    - "United States"
+    - "USA"
+    - "U.S."
+    - "(US)"
+    - "US only"
+    - "US-based"
+    - "Canada"
+    - "LATAM"
+    - "Latin America"
+    - "APAC"
+    - "India"
+    - "Singapore"
+    - "Australia"
+    - "Americas"

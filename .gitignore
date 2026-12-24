@@ -319,3 +319,7 @@ web/out/
 # Regenerate with `npm run harvest:buildlist`.
 buildlist-*.yml
 buildlist-*.yml.progress.json
+
+# Homelab fork: per-install Roles board settings and web UI appearance
+config/roles-board.json
+config/ui-appearance.json

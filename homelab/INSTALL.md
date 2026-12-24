@@ -1,0 +1,79 @@
+# Homelab additions to career-ops
+
+This branch (`homelab`) is upstream career-ops plus:
+
+- **Roles page** (`/roles` in the web UI): every evaluated role as a card, with
+  filters that combine (text, location, region tag, category, min score, status,
+  defence / too-senior / triage flags) and a score sort kept across filters.
+  Categories and region chips are per install, from `config/roles-board.json`
+  (git-ignored; start from `config/roles-board.example.json`).
+- **Nightly kit** (`homelab/nightly/`): full scan, then career-ops Map scans of *all*
+  `title_filter.positive` keywords in blocks of 24 until each is read to its end,
+  Haiku triage (worth / maybe / skip), Sonnet evaluation of worth + maybe.
+- **Readers** (`homelab/readers/`): `bernstein-jobs.mjs` (Bernstein Network job
+  board) and `jobbnorge-jobs.mjs <employerId...>` (Jobbnorge), for `local_parser` boards.
+- `portals-location-remote.snippet.yml`: location rule where a bare Remote passes
+  and remote tied to the US / Canada / APAC is dropped.
+
+No personal data lives in this repo: CV, profile, portals.yml, tracker, reports and
+per-install configs are git-ignored and stay on each machine.
+
+## Install on an existing checkout (e.g. a v2.0.0 clone of upstream)
+
+Run in the checkout root (the folder with `scan.mjs`). Your own files (cv.md,
+config/profile.yml, modes/_profile.md, portals.yml, data/, reports/, ...) are
+git-ignored, so none of this touches them.
+
+```sh
+git status --short                 # anything listed with M is a local edit to a tracked file:
+                                   # back it up (git stash) before the checkout
+git remote add fork https://github.com/denisalevi/career-ops.git
+git fetch fork
+git checkout -b homelab fork/homelab
+sh homelab/install.sh              # copies kit + readers into local/, makes configs if missing
+```
+
+`git checkout` refuses (and changes nothing) if an untracked file would be
+overwritten, for example Roles page files from an earlier patch: move those aside
+and run it again.
+
+Then:
+
+1. Edit `local/nightly/nightly.config.json`: `label`, `start` (offset from other
+   installs on the same Claude plan), `map_not_before` / `map_deadline` (the Map
+   catalog rebuilds at about 01:40 Europe/Berlin), `workers` (3 on a 4 GB machine),
+   `triage_location_rule`, `region_tags`, `worker_rules`.
+2. Edit `config/roles-board.json`: one category per archetype in `modes/_profile.md`
+   (`pattern` is a case-insensitive regex on the report's archetype text), and
+   `regions` matching the tags in `region_tags`.
+3. `portals.yml`: `index_per_company: 10000` (top level, no per-company cap on Map
+   offers) and the remote rule from `homelab/portals-location-remote.snippet.yml`.
+   Run `node validate-portals.mjs` afterwards.
+4. Map consent is asked once on the first scan that uses the Map.
+5. Web UI: `node web/scripts/web-service.mjs restart` (rebuilds), then open `/roles`.
+6. Test: `node local/nightly/triage-eval.mjs --dry-run` (triage only), then
+   `sh local/nightly/install-cron.sh`. Remove the cron entry with `sh local/nightly/off.sh`.
+
+## Updating
+
+```sh
+git pull                            # on the homelab branch
+sh homelab/install.sh --update      # replaces changed kit files in local/, keeps .bak copies
+node web/scripts/web-service.mjs restart
+```
+
+Upstream releases are merged into `main`, then `main` into `homelab`; installs only
+pull `homelab`. Prefer that over career-ops' own `update-system.mjs apply`, which
+does not know about the homelab changes.
+
+## Big one-off runs
+
+`node local/nightly/triage-eval-catchup.mjs --stop-new 11:50 --hard 11:59 [--parallel 3] [--reuse-triage]`
+streams JD fetches per worker group, workable locations first, and leaves unfinished
+jobs in Pending. Start it with `systemd-run --user --unit=co-eval ...` so it survives
+a session restart. Keep `--parallel` at 3 and one browser on 4 GB RAM.
+
+## Keyword audit
+
+`node local/nightly/keyword-audit.mjs`: hits and unique hits per keyword, unique split
+by the location filter (no LLM calls).

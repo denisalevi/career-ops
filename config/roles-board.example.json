@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to config/roles-board.json (git-ignored) and edit. Each category matches the report's archetype text with a case-insensitive regex; a role can get several. Regions are the [Tag]s the nightly evaluation writes first in the tracker notes (nightly.config.json -> region_tags).",
+  "categories": [
+    { "id": "research", "label": "Research / R&D", "pattern": "research|r&d|scientist" },
+    { "id": "engineering", "label": "Engineering", "pattern": "engineer|developer" },
+    { "id": "data", "label": "Data / ML", "pattern": "data|machine learning|\\bml\\b|\\bai\\b" },
+    { "id": "product", "label": "Product / Project", "pattern": "product manag|project manag|program manag" },
+    { "id": "consulting", "label": "Consulting", "pattern": "consult" }
+  ],
+  "regions": ["Germany", "Scandinavia", "Remote", "Europe", "Outside"]
+}

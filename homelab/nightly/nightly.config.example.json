@@ -1,0 +1,13 @@
+{
+  "_note": "Copy to nightly.config.json and edit. Read by run.sh, install-cron.sh, triage-eval*.mjs.",
+  "label": "my-install",
+  "timezone": "Europe/Berlin",
+  "start": "03:00",
+  "map_not_before": "03:50",
+  "map_deadline": "04:40",
+  "workers": 3,
+  "jobs_per_worker": 4,
+  "triage_location_rule": "Location: roles in Europe (incl. UK, Norway, Switzerland) or fully remote / remote-from-Europe are workable. Roles only in the US, Canada, Latin America, Asia, India, Australia or Africa are out of scope: skip them. If the location is missing or N/A, decide from the company: a clearly non-European employer (e.g. a US university or national lab) is skip; otherwise use the title.",
+  "region_tags": "Start tracker notes with exactly one region tag: [Germany], [Scandinavia], [Remote], [Europe]; [Outside] for roles outside Europe",
+  "worker_rules": "All archetypes in modes/_profile.md are equally targeted (no primary/secondary ranking). Location is a label, never a score: do not raise or lower the score because of where the role is. NEVER skip or mark down for being too senior (score on fit, add \"too senior\" to the tracker notes and state the years asked in the report); defence is not a dealbreaker: score normally, put `[DEFENCE]` after the region tag in the notes and add a `**Defence:**` warning line to the report header."
+}
