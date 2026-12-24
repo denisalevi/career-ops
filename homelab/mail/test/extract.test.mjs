@@ -57,3 +57,17 @@ test("one mailbox, several machines: plus-tag or address filter", async () => {
 test("list titles drop tags and reply prefixes", () => {
   assert.equal(listTitle("Re: [Connectionists] [Jobs] PhD positions in NeuroAI"), "PhD positions in NeuroAI");
 });
+
+test("shared mailbox with aliases (no plus addressing): MAIL_ONLY_TO list and MAIL_NOT_TO", () => {
+  const to = (addr, h = "to") => ({ from: "x", subject: "s", headers: { [h]: addr } });
+  const main = to("Alerts <alerts@example.de>"), annie = to("alerts-annie@example.de", "delivered-to"), milton = to("alerts-milton@example.de", "x-original-to"), env = to("alerts-annie@example.de", "envelope-to");
+  const NOT = "alerts-annie@example.de, alerts-milton@example.de";
+  assert.equal(addressedTo(main, "", NOT), true);
+  assert.equal(addressedTo(annie, "", NOT), false);
+  assert.equal(addressedTo(milton, "", NOT), false);
+  assert.equal(addressedTo(env, "", NOT), false);
+  assert.equal(addressedTo(annie, "alerts-annie@example.de"), true);
+  assert.equal(addressedTo(main, "alerts-annie@example.de alerts-x@example.de"), false);
+  assert.equal(addressedTo(to("alerts-x@example.de", "cc"), "alerts-annie@example.de, alerts-x@example.de"), true);
+  assert.equal(addressedTo(main, "alerts-annie@example.de"), false, "full address must match exactly, not as a substring");
+});

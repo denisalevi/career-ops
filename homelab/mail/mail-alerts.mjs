@@ -42,6 +42,7 @@ if (!HOST || !USER || !PASS) { log("MAIL_IMAP_HOST, MAIL_IMAP_USER and MAIL_IMAP
 const PORT = Number(env.MAIL_IMAP_PORT || 993);
 const FOLDER = env.MAIL_IMAP_FOLDER || "INBOX";
 const ONLY_TO = env.MAIL_ONLY_TO || "";
+const NOT_TO = env.MAIL_NOT_TO || "";
 
 // ---------- redirect resolution (no body read, no private addresses) ----------
 const { isBlockedAddress } = await import(join(CODE, "providers", "_ip-guard.mjs"));
@@ -101,7 +102,7 @@ try {
     const headers = {};
     for (const [k, v] of parsed.headers) headers[k] = typeof v === "string" ? v : v?.text || v?.value?.map?.((x) => x.address || x).join(", ") || JSON.stringify(v);
     const mail = { from: parsed.from?.text || "", to: [parsed.to?.text, parsed.cc?.text].filter(Boolean).join(", "), subject: parsed.subject || "", html: parsed.html || "", text: parsed.text || "", headers };
-    if (!addressedTo(mail, ONLY_TO)) { skippedOther++; continue; } // for another machine: leave unseen
+    if (!addressedTo(mail, ONLY_TO, NOT_TO)) { skippedOther++; continue; } // for another machine: leave unseen
     mails++;
     const mid = idOf(msg, parsed);
     if (state.done[mid]) { seenUids.push(uid); continue; }

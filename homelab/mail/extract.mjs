@@ -131,10 +131,26 @@ export function stripTracking(url) {
   } catch { return url; }
 }
 
-/** Is this mail addressed to `want` (an address or a plus-tag like "+lab1")? */
-export function addressedTo(mail, want) {
-  if (!want) return true;
-  const hay = ["to", "cc", "delivered-to", "x-original-to", "envelope-to", "x-delivered-to"].map((h) => header(mail, h)).join(" ").toLowerCase() + " " + String(mail.to || "").toLowerCase();
-  const w = String(want).toLowerCase().trim();
-  return w.startsWith("+") ? hay.includes(w + "@") : hay.includes(w);
+/** All addresses a mail was delivered to (To, Cc, Delivered-To, X-Original-To, Envelope-To, ...), lowercased. */
+export function recipients(mail) {
+  const hay = ["to", "cc", "delivered-to", "x-original-to", "envelope-to", "x-delivered-to"].map((h) => header(mail, h)).join(" ") + " " + String(mail.to || "");
+  return [...new Set((hay.toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []))];
+}
+
+const list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,\s]+/)).map((x) => x.trim().toLowerCase()).filter(Boolean);
+/** Does one recipient address match an entry: a full address, or a plus-tag like "+lab1"? */
+const matches = (addr, entry) => (entry.startsWith("+") ? addr.split("@")[0].endsWith(entry) || addr.includes(entry + "@") : addr === entry);
+
+/**
+ * Is this mail for this machine? `only` (MAIL_ONLY_TO): one or more full addresses or
+ * plus-tags, any of which must be a recipient. `not` (MAIL_NOT_TO): addresses / tags of
+ * other machines; a mail delivered to one of them, and to none of `only`, is left alone.
+ */
+export function addressedTo(mail, only, not = "") {
+  const rcpt = recipients(mail);
+  const o = list(only), n = list(not);
+  const forMe = o.length ? rcpt.some((a) => o.some((e) => matches(a, e))) : true;
+  const forOther = n.length ? rcpt.some((a) => n.some((e) => matches(a, e))) : false;
+  if (o.length) return forMe;
+  return !forOther;
 }

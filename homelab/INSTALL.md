@@ -88,7 +88,11 @@ Set up:
 
 1. A mailbox that only receives job alerts (an app password if the provider has
    them). Subscribe the alerts and lists to it. Several machines can share one
-   mailbox with plus addresses (`jobalerts+lab1@…`) and `MAIL_ONLY_TO=+lab1`.
+   mailbox through aliases (`alerts-lab2@…`, for providers without plus
+   addressing) or plus addresses (`alerts+lab2@…`): on a second machine set
+   `MAIL_ONLY_TO=alerts-lab2@…` (one or more, comma-separated); on the machine
+   that reads the main address set `MAIL_NOT_TO=` to the other machines'
+   addresses, so their mails stay unread for them.
 2. `cp homelab/mail/mail-alerts.env.example local/mail-alerts.env`, fill in host,
    port, user and password, then `chmod 600 local/mail-alerts.env` (the reader
    refuses a file others can read).
