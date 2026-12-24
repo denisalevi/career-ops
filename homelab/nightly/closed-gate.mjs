@@ -28,6 +28,10 @@ import { readFileSync, writeFileSync, existsSync, mkdtempSync, appendFileSync, r
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { classifyLiveness, jobIdToken } from '../../liveness-core.mjs';
+import { buildLocationFilter, DATA_ROOT } from '../../scan.mjs';
+import { ldJsonBlocks } from '../../lib/jd-parse.mjs';
+import { validateUrlSecurity } from '../../liveness-browser.mjs';
+import * as yaml from 'js-yaml';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -173,13 +177,140 @@ export async function gate(items, live, { haiku = true, log = () => {} } = {}) {
   return { res, asked: ask.length };
 }
 
+// ---------- location check (no model) ----------
+// The Map and some boards send postings without a location, so the scan's
+// location filter could not judge them. The gate reads the location the
+// posting itself states and drops a role only when the machine's own
+// location_filter (portals.yml) rejects it AND the place is clearly outside
+// Europe (a non-European country, a US state or Canadian province). A remote
+// posting open to Europe, an unknown place, or a European place the filter
+// does not list is kept.
+const EUROPE_ISO = new Set('AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM UA UK VA XK EU'.split(' '));
+const NON_EUROPE = /\b(united states|u\.s\.a?\.?|usa|america|canada|mexico|brazil|brasil|argentina|chile|colombia|peru|india|china|japan|korea|singapore|malaysia|indonesia|philippines|vietnam|thailand|taiwan|hong kong|australia|new zealand|south africa|nigeria|kenya|egypt|israel|saudi arabia|united arab emirates|uae|qatar|pakistan|bangladesh|sri lanka|apac|latam|americas)\b/i;
+// Two-letter state codes that are also European country codes (AL, DE, MD, ME, MT) are left out:
+// "Leipzig, DE" is Germany.
+const US_STATES = 'AK AZ AR CA CO CT FL GA HI ID IL IN IA KS KY LA MA MI MN MS MO NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' ');
+const US_STATE_NAMES = /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|illinois|indiana|iowa|kansas|kentucky|louisiana|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|ontario|quebec|québec|british columbia|alberta|manitoba|nova scotia)\b/i;
+const CITY_STATE = new RegExp(`,\\s*(${US_STATES.join('|')})(\\b|\\s*\\d{5})`);
+// ISO 3166 alpha-3 codes; ones that are also English words (ARE, CAN, PER, COL, THA, KEN) are left out.
+const NON_EUROPE_ISO3 = /\b(USA|MEX|BRA|ARG|CHL|IND|CHN|JPN|KOR|SGP|MYS|IDN|PHL|VNM|TWN|HKG|AUS|NZL|ZAF|NGA|EGY|ISR|SAU|QAT|PAK|BGD|LKA)\b/;
+const NON_EUROPE_PLACES = /\b(bengaluru|bangalore|hyderabad|pune|mumbai|chennai|new delhi|delhi|gurgaon|gurugram|noida|kolkata|coimbatore|ahmedabad|karn[aā]taka|tamil n[aā]du|maharashtra|telangana|haryana|uttar pradesh|gujarat|kerala|shanghai|beijing|shenzhen|guangzhou|hangzhou|suzhou|dongguan|tokyo|osaka|kawasaki|yokohama|seoul|taipei|hsinchu|manila|jakarta|kuala lumpur|penang|bangkok|ho chi minh|hanoi|sydney|melbourne|brisbane|toronto|vancouver|montr[eé]al|ottawa|calgary|san francisco|new york|seattle|chicago|austin|los angeles|san diego|san jose|palo alto|mountain view|sunnyvale|atlanta|denver|dallas|houston|miami|philadelphia|pittsburgh|phoenix|salt lake city|minneapolis|detroit|raleigh|s[aã]o paulo|mexico city|bogot[aá]|tel aviv|dubai|abu dhabi|riyadh|doha|cairo|lagos|nairobi|johannesburg|cape town)\b/i;
+const EUROPE_WORDS = /\b(europe|european|emea|eu\b|eea)\b/i;
+export function clearlyOutsideEurope(loc, country = '') {
+  const c = String(country || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(c)) return !EUROPE_ISO.has(c);
+  const l = `${loc || ''} ${country || ''}`;
+  if (!l.trim() || EUROPE_WORDS.test(l)) return false;
+  // "Zwaag, NH, NL": a European country code among the parts wins over a look-alike state code.
+  if (l.split(/[\s,;·|/()]+/).some((t) => /^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t) && !US_STATES.includes(t))) return false;
+  return NON_EUROPE.test(l) || NON_EUROPE_ISO3.test(l) || NON_EUROPE_PLACES.test(l) || US_STATE_NAMES.test(l) || CITY_STATE.test(String(loc || ''));
+}
+// A part that is a European ISO code ("NL", "DE") or a European country word.
+function europeanPart(x) { const t = String(x).trim(); return (/^[A-Z]{2}$/.test(t) && EUROPE_ISO.has(t)) || EUROPE_WORDS.test(t); }
+let locFilter = null;
+function machineLocationFilter() {
+  if (locFilter) return locFilter;
+  let cfg = {};
+  try { cfg = yaml.load(readFileSync(join(DATA_ROOT, 'portals.yml'), 'utf8')) || {}; } catch {}
+  locFilter = cfg.location_filter ? buildLocationFilter(cfg.location_filter) : () => true;
+  return locFilter;
+}
+// JSON-LD JobPosting location(s) from a page: [{place, country, remote, applicantCountries}]
+export function ldLocations(html) {
+  const out = [];
+  for (const b of ldJsonBlocks(html || '')) {
+    let j; try { j = JSON.parse(b.trim()); } catch { continue; }
+    const q = [j];
+    for (let i = 0; i < q.length; i++) {
+      const n = q[i]; if (!n || typeof n !== 'object') continue;
+      if (Array.isArray(n)) { q.push(...n); continue; }
+      if (Array.isArray(n['@graph'])) q.push(...n['@graph']);
+      const t = n['@type']; if (!(Array.isArray(t) ? t.includes('JobPosting') : t === 'JobPosting')) continue;
+      const name = (v) => (v && typeof v === 'object' ? v.name || v.addressCountry || '' : v || '');
+      const remote = /telecommute/i.test(JSON.stringify(n.jobLocationType || ''));
+      const reqs = [].concat(n.applicantLocationRequirements || []).map(name).filter(Boolean);
+      for (const L of [].concat(n.jobLocation || [])) {
+        const a = L?.address ?? L;
+        out.push({ place: [a?.addressLocality, a?.addressRegion].map(name).filter(Boolean).join(', '), country: name(a?.addressCountry), remote, applicantCountries: reqs });
+      }
+      if (!n.jobLocation) out.push({ place: '', country: '', remote, applicantCountries: reqs });
+    }
+  }
+  return out;
+}
+export async function fetchHtml(url, timeoutMs = 15_000) {
+  try {
+    await validateUrlSecurity(url);
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs), headers: { 'user-agent': 'career-ops job reader (personal job search; https://github.com/career-ops-hq/career-ops)', accept: 'text/html' } });
+    if (!r.ok) return '';
+    await validateUrlSecurity(r.url);
+    const t = await r.text(); return t.length > 3_000_000 ? t.slice(0, 3_000_000) : t;
+  } catch { return ''; }
+}
+// Decide for one job: {outside: bool, where: string}. Only drops on clear evidence.
+export function locationVerdict({ known = '', text = '', ld = [] } = {}, filter = machineLocationFilter()) {
+  const fromText = (String(text).match(/^\*\*Location:\*\*\s*(.+)$/m) || [])[1] || '';
+  // Remote open to Europe, or remote with no country limit, is never "outside".
+  if (ld.some((x) => x.remote && (!x.applicantCountries.length || x.applicantCountries.some((c) => !clearlyOutsideEurope(c, /^[A-Za-z]{2}$/.test(c) ? c : ''))))) return { outside: false, where: 'remote' };
+  const places = [known, fromText, ...ld.map((x) => [x.place, x.country].filter(Boolean).join(', '))].map((s) => String(s || '').trim()).filter(Boolean);
+  if (!places.length) return { outside: false, where: '' };
+  // Every stated place must be rejected by the filter and clearly outside Europe.
+  const ldCountry = (p) => (ld.find((x) => [x.place, x.country].filter(Boolean).join(', ') === p) || {}).country || '';
+  // A place list keeps the role when any one of its parts passes the filter
+  // ("London, UK, Berlin, MD, USA" names London). Bare remote words do not count.
+  const partPasses = (p) => p.split(/\s*[,;·|/]\s*|\s+-\s+/).map((x) => x.trim()).filter((x) => x && !/^(remote|hybrid|worldwide|anywhere|global|on-?site)$/i.test(x)).some((x) => europeanPart(x) || (filter(x) && !clearlyOutsideEurope(x)));
+  const all = places.every((p) => !filter(p) && !partPasses(p) && clearlyOutsideEurope(p, ldCountry(p)));
+  return { outside: all, where: places.join(' / ') };
+}
+
+// The head of the fetched page text (title, location line, first paragraph) as a
+// last source. Outside only when the head names a clearly non-European place and
+// no part of it passes the filter, e.g. "Austin, TX" with no European city.
+export const HEAD_CHARS = 600;
+export const KEEP_SCAN_CHARS = 4000;
+export function headLocationVerdict(text, filter = machineLocationFilter()) {
+  const head = String(text || '').slice(0, HEAD_CHARS);
+  // Only lines that read as a place: a "Location:" line, or a short line (<= 6 words).
+  const lines = head.split(/\n|\s+\|\s+/).map((l) => l.replace(/^[#*\s-]+|\*+/g, '').trim()).filter(Boolean)
+    .map((l) => { const m = l.match(/^(?:locations?|standort|ort|arbeitsort|place|city)\s*:\s*(.+)$/i); return m ? m[1] : (l.split(/\s+/).length <= 6 ? l : ''); })
+    .filter(Boolean);
+  // Keep when the page names any place the filter allows, anywhere in its first part
+  // ("Office: Dubai · Remote: France, Germany", or a Berlin base mentioned further down).
+  const body = String(text || '').slice(0, KEEP_SCAN_CHARS);
+  const parts = body.split(/\s*[\n,;·/()|:]\s*|\s+-\s+|\s+(?:and|or|und|oder)\s+/).map((x) => x.replace(/^[#*\s-]+|\*+|[.!?]+$/g, '').trim()).filter((x) => x && x.split(/\s+/).length <= 4 && !/^(remote|hybrid|worldwide|anywhere|global|on-?site|fulltime|full-time|parttime)$/i.test(x));
+  if (parts.some((x) => europeanPart(x) || (filter(x) && !clearlyOutsideEurope(x)))) return { outside: false, where: '' };
+  const hit = lines.find((l) => clearlyOutsideEurope(l));
+  if (!hit) return { outside: false, where: '' };
+  if (/\bremote\b/i.test(head) && EUROPE_WORDS.test(String(text || '').slice(0, 3000))) return { outside: false, where: '' };
+  return { outside: true, where: hit.slice(0, 80) };
+}
+
 // ---------- runner hook ----------
 // Gates a group of fetched jobs in place. jobs: [{id, bid, url, company, role}],
 // with the raw JD text at jdDir/<bid>.raw.txt. A dropped job gets its Processed
 // line in `resolved` and a line in data/discard.log; the rest are returned.
 // withBrowser(fn) lets a runner keep one headless browser at a time.
 export async function gateJobs(jobs, { jdDir, today, resolved, discard, log = () => {}, withBrowser = (fn) => fn(), stats } = {}) {
-  const web = jobs.filter((p) => /^https?:\/\//.test(p.url) && existsSync(join(jdDir, `${p.bid}.raw.txt`)));
+  let web = jobs.filter((p) => /^https?:\/\//.test(p.url) && existsSync(join(jdDir, `${p.bid}.raw.txt`)));
+  if (!web.length) return jobs;
+  // Location first: a role clearly outside the machine's location filter never needs the rest.
+  const outside = new Set();
+  for (const p of web) {
+    const text = readFileSync(join(jdDir, `${p.bid}.raw.txt`), 'utf8');
+    const hasText = /^\*\*Location:\*\*/m.test(text);
+    const ld = p.location || hasText ? [] : ldLocations(await fetchHtml(p.url));
+    let v = locationVerdict({ known: p.location || '', text, ld });
+    // No place from the scan: the head of the page text is the last source.
+    if (!v.outside && !p.location) { const h = headLocationVerdict(text); if (h.outside) v = h; }
+    if (v.outside) {
+      outside.add(p.id);
+      resolved.set(p.id, `- [x] ~~${p.url} | ${p.company} | ${p.role}~~ — outside filter: ${v.where} (gate ${today})`);
+      discard(p, `outside filter (gate: posting location ${v.where})`);
+      if (stats) stats.outside = (stats.outside || 0) + 1;
+    }
+  }
+  web = web.filter((p) => !outside.has(p.id));
+  jobs = jobs.filter((p) => !outside.has(p.id));
   if (!web.length) return jobs;
   const live = await withBrowser(() => liveVerdicts(web.map((p) => p.url)));
   const items = web.map((p) => ({ key: p.bid, url: p.url, company: p.company || '', role: p.role || '', text: readFileSync(join(jdDir, `${p.bid}.raw.txt`), 'utf8') }));

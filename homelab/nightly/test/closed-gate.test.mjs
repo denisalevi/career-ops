@@ -61,3 +61,36 @@ test('without a model answer an unsure role stays open', async () => {
   const { res } = await gate(items, live, { haiku: false });
   assert.equal(res.get('k1').verdict, 'open');
 });
+
+// ---------- location check ----------
+import { clearlyOutsideEurope, locationVerdict, headLocationVerdict, ldLocations } from '../closed-gate.mjs';
+// A filter like a European location_filter: passes European places and bare remote.
+const euFilter = (l) => /berlin|germany|london|united kingdom|france|paris|netherlands|norway|oslo|lisbon|portugal|europe|emea|^remote$/i.test(String(l)) && !/united states|usa|canada|india/i.test(String(l));
+
+test('clearly outside Europe: US states, Canada, India; not European places or DE/NL codes', () => {
+  for (const l of ['Boston, MA', 'New York, NY 10001', 'Toronto, Ontario, Canada', 'Bengaluru, Karnataka', 'Austin, TX', 'Remote United States']) assert.ok(clearlyOutsideEurope(l), l);
+  for (const l of ['Leipzig, DE', 'Zwaag, NH, NL', 'Vilnius, Lithuania', 'Prague', 'Remote (Europe)', 'WHO ARE WE?', '']) assert.ok(!clearlyOutsideEurope(l), l);
+  assert.ok(clearlyOutsideEurope('', 'US'));
+  assert.ok(!clearlyOutsideEurope('', 'NO'));
+});
+
+test('locationVerdict keeps mixed lists, unknown and unlisted European places', () => {
+  assert.equal(locationVerdict({ known: 'London, UK, Berlin, MD, USA' }, euFilter).outside, false);
+  assert.equal(locationVerdict({ known: 'Vilnius, Lithuania' }, euFilter).outside, false);
+  assert.equal(locationVerdict({ known: '' }, euFilter).outside, false);
+  assert.equal(locationVerdict({ known: 'Cleveland, OH, United States' }, euFilter).outside, true);
+});
+
+test('JSON-LD: a US jobLocation is outside, remote open to Europe is kept', () => {
+  const us = '<script type="application/ld+json">{"@type":"JobPosting","jobLocation":{"address":{"addressLocality":"Denver","addressRegion":"CO","addressCountry":"US"}}}</script>';
+  assert.equal(locationVerdict({ ld: ldLocations(us) }, euFilter).outside, true);
+  const remote = '<script type="application/ld+json">{"@type":"JobPosting","jobLocationType":"TELECOMMUTE","applicantLocationRequirements":{"@type":"Country","name":"Germany"},"jobLocation":{"address":{"addressCountry":"US"}}}</script>';
+  assert.equal(locationVerdict({ ld: ldLocations(remote) }, euFilter).outside, false);
+});
+
+test('page head: a US location line is outside unless the page also names an allowed place', () => {
+  assert.equal(headLocationVerdict('Nurse Scientist\nLocation: Houston, TX | FullTime\n\nAbout us', euFilter).outside, true);
+  assert.equal(headLocationVerdict('Engineer\nOffice: Dubai\nRemote: France · Germany\n\nAbout us', euFilter).outside, false);
+  assert.equal(headLocationVerdict('Engineer\nLocation: New York\n\nWe also hire in Berlin, Germany.', euFilter).outside, false);
+  assert.equal(headLocationVerdict('Research Fellow\n\n- No omics experience (RNA-Seq, ATAC-Seq, MS) and a long line here', euFilter).outside, false);
+});
