@@ -10,16 +10,36 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 UPDATE=0; [ "$1" = "--update" ] && UPDATE=1
 STAMP=$(date +%Y%m%d)
 mkdir -p "$ROOT/local/nightly"
-put() { # src dest
+# Plan first, then copy: every new file is staged next to its target, and only
+# when all of them are staged are they moved into place. A failure while staging
+# changes nothing. Only regular files are installed (test folders and other
+# subfolders of the kit stay in homelab/).
+PLAN=$(mktemp); STAGED=$(mktemp)
+cleanup() { while IFS= read -r t; do rm -f "$t"; done < "$STAGED"; rm -f "$PLAN" "$STAGED"; }
+trap cleanup EXIT
+plan() { # src dest
+  [ -f "$1" ] || return 0
   if [ -e "$2" ]; then
-    if cmp -s "$1" "$2"; then return; fi
-    if [ $UPDATE = 1 ]; then cp -p "$2" "$2.bak-$STAMP"; cp "$1" "$2"; echo "updated  ${2#$ROOT/} (old: .bak-$STAMP)"
+    cmp -s "$1" "$2" && return 0
+    if [ $UPDATE = 1 ]; then printf 'update\t%s\t%s\n' "$1" "$2" >> "$PLAN"
     else echo "kept     ${2#$ROOT/} (differs from kit; --update to replace)"; fi
-  else cp "$1" "$2"; echo "added    ${2#$ROOT/}"; fi
+  else printf 'add\t%s\t%s\n' "$1" "$2" >> "$PLAN"; fi
 }
-for f in "$ROOT"/homelab/nightly/*; do put "$f" "$ROOT/local/nightly/$(basename "$f")"; done
+for f in "$ROOT"/homelab/nightly/*; do plan "$f" "$ROOT/local/nightly/$(basename "$f")"; done
+for f in "$ROOT"/homelab/readers/*.mjs; do plan "$f" "$ROOT/local/$(basename "$f")"; done
+TAB=$(printf '\t')
+while IFS="$TAB" read -r act src dest; do
+  if ! cp "$src" "$dest.kit-new" 2>/dev/null; then echo "error: could not stage ${dest#$ROOT/}; nothing was changed" >&2; exit 1; fi
+  echo "$dest.kit-new" >> "$STAGED"
+done < "$PLAN"
+while IFS="$TAB" read -r act src dest; do
+  if [ "$act" = update ]; then cp -p "$dest" "$dest.bak-$STAMP"; fi
+  mv -f "$dest.kit-new" "$dest"
+  if [ "$act" = update ]; then echo "updated  ${dest#$ROOT/} (old: .bak-$STAMP)"; else echo "added    ${dest#$ROOT/}"; fi
+done < "$PLAN"
+: > "$STAGED"
+echo "kit: $(grep -c '^add' "$PLAN") added, $(grep -c '^update' "$PLAN") updated"
 chmod +x "$ROOT"/local/nightly/*.sh
-for f in "$ROOT"/homelab/readers/*.mjs; do put "$f" "$ROOT/local/$(basename "$f")"; done
 [ -e "$ROOT/local/nightly/nightly.config.json" ] || { cp "$ROOT/local/nightly/nightly.config.example.json" "$ROOT/local/nightly/nightly.config.json"; echo "added    local/nightly/nightly.config.json (edit it)"; }
 [ -e "$ROOT/config/roles-board.json" ] || { cp "$ROOT/config/roles-board.example.json" "$ROOT/config/roles-board.json"; echo "added    config/roles-board.json (edit the categories)"; }
 # Job-alert mail reader dependencies (homelab/mail/node_modules, git-ignored)
