@@ -109,7 +109,9 @@ const ready = [];
 async function fetchOne(p, n) {
   const id = `n${stamp}-${String(n).padStart(3, '0')}`;
   let text = '';
-  const f = await run('node', ['fetch-jd.mjs', p.url, '--visible'], { timeout: 60_000 });
+  // A mailing-list ad from mail-alerts is queued as local:jds/<file>.md: the file is the JD.
+  if (/^local:jds\/[\w.-]+\.md$/.test(p.url) && existsSync(join(ROOT, p.url.slice(6)))) text = readFileSync(join(ROOT, p.url.slice(6)), 'utf8');
+  const f = text ? { code: 1, stdout: '' } : await run('node', ['fetch-jd.mjs', p.url, '--visible'], { timeout: 60_000 });
   if (/^CLOSED_POSTING/.test(f.stdout.trim())) { resolved.set(p.id, `- [x] ~~${p.url} | ${p.company} | ${p.role}~~ — posting expired (nightly ${today})`); return; }
   if (f.code === 0 && words(f.stdout) >= 150) text = f.stdout;
   if (!text) {

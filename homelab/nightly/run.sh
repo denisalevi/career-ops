@@ -29,9 +29,13 @@ do_full() {
   { echo "[$(date -Is)] full scan"; timeout 1500 node scan.mjs --quiet 2>&1 | tail -40; } >>"$LOG" 2>&1
   node local/nightly/map-state.mjs "$ROOT" merge A   # the full scan's Map part pages block A
 }
-do_eval() { echo "[$(date -Is)] eval" >>"$LOG"; timeout 21600 node local/nightly/triage-eval.mjs >>"$LOG.eval-stdout" 2>&1; }
+do_mail() {  # job-alert mailbox (homelab/mail); silent no-op without local/mail-alerts.env
+  [ -f local/mail-alerts.env ] && [ -d homelab/mail/node_modules ] && timeout 900 node homelab/mail/mail-alerts.mjs >>"$LOG" 2>&1
+  return 0
+}
+do_eval() { do_mail; echo "[$(date -Is)] eval" >>"$LOG"; timeout 21600 node local/nightly/triage-eval.mjs >>"$LOG.eval-stdout" 2>&1; }
 case "$1" in
-  map) do_map ;; full) do_full ;; eval) do_eval ;;
+  map) do_map ;; full) do_full ;; eval) do_eval ;; mail) do_mail ;;
   # The Map catalog is rebuilt at about 01:40 Europe/Berlin time when it is rebuilt: full scan
   # first, then the Map step from map_not_before so it sees that night's build.
   night) do_full; w=$(( $(date -d "today $MAP_AT" +%s) - $(date +%s) )); [ $w -gt 0 ] && sleep $w; do_map; do_eval ;;

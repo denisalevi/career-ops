@@ -22,4 +22,8 @@ chmod +x "$ROOT"/local/nightly/*.sh
 for f in "$ROOT"/homelab/readers/*.mjs; do put "$f" "$ROOT/local/$(basename "$f")"; done
 [ -e "$ROOT/local/nightly/nightly.config.json" ] || { cp "$ROOT/local/nightly/nightly.config.example.json" "$ROOT/local/nightly/nightly.config.json"; echo "added    local/nightly/nightly.config.json (edit it)"; }
 [ -e "$ROOT/config/roles-board.json" ] || { cp "$ROOT/config/roles-board.example.json" "$ROOT/config/roles-board.json"; echo "added    config/roles-board.json (edit the categories)"; }
+# Job-alert mail reader dependencies (homelab/mail/node_modules, git-ignored)
+if [ ! -d "$ROOT/homelab/mail/node_modules" ] || [ $UPDATE = 1 ]; then
+  (cd "$ROOT/homelab/mail" && npm ci --no-audit --no-fund --silent) && echo "deps     homelab/mail (imapflow, mailparser)"
+fi
 echo "done. Next: edit local/nightly/nightly.config.json, then see homelab/INSTALL.md."

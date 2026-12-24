@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { simpleParser } from "mailparser";
+import { extractJobs, addressedTo, stripTracking, isPostingUrl, listTitle, classify } from "../extract.mjs";
+
+const load = async (f) => {
+  const p = await simpleParser(readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
+  const headers = {}; for (const [k, v] of p.headers) headers[k] = typeof v === "string" ? v : v?.text || "";
+  return { from: p.from?.text || "", to: p.to?.text || "", subject: p.subject || "", html: p.html || "", text: p.text || "", headers };
+};
+
+test("EURAXESS alert: posting links with titles; unsubscribe/login dropped; text in the mail is not obeyed", async () => {
+  const m = await load("euraxess.eml");
+  const r = extractJobs(m);
+  assert.equal(r.source, "EURAXESS");
+  assert.deepEqual(r.items.map((i) => [i.title, i.needsResolve]), [
+    ["Postdoctoral Researcher in Computational Neuroscience", false],
+    ["PhD position in Machine Learning & Robotics", false],
+  ]);
+  assert.ok(!r.items.some((i) => /unsubscribe|login/.test(i.url)));
+  assert.equal(stripTracking(r.items[1].url), "https://euraxess.ec.europa.eu/jobs/312399");
+});
+
+test("mailing-list post: the mail is the ad, list footer links ignored", async () => {
+  const m = await load("compneuro.eml");
+  assert.equal(classify(m).kind, "list");
+  const r = extractJobs(m);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].title, "Postdoc in theoretical neuroscience, Berlin");
+  assert.equal(r.items[0].url, "https://lab.uni.example/jobs/postdoc-2027");
+  assert.match(r.items[0].adText, /spiking network models/);
+});
+
+test("tracking links kept for resolving only when the text looks like a title", () => {
+  const r = extractJobs({ from: "Jobindex <alert@jobindex.dk>", subject: "Nye job", html:
+    '<a href="https://www.jobindex.dk/c?t=h123&ctx=w">Data Scientist, Novo Nordisk</a><a href="https://click.mail.example/x/abc">Read more</a><a href="https://click.mail.example/y/def">Machine Learning Engineer - København</a><a href="https://www.jobindex.dk/afmeld?x=1">Afmeld</a>' });
+  assert.deepEqual(r.items.map((i) => [i.title, i.needsResolve]), [["Data Scientist, Novo Nordisk", false], ["Machine Learning Engineer - København", true]]);
+  assert.equal(isPostingUrl("https://www.jobindex.dk/vis-job/h123", "Jobindex"), true);
+  assert.equal(isPostingUrl("https://www.jobindex.dk/afmeld?x=1", "Jobindex"), false);
+});
+
+test("FINN plain-text alert", () => {
+  const r = extractJobs({ from: "FINN <noreply@finn.no>", subject: "Nye treff", text: "Forsker innen maskinlæring - SINTEF\nhttps://www.finn.no/job/fulltime/ad.html?finnkode=401234567\n\nEndre varsel: https://www.finn.no/varsler/settings" });
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].title, "Forsker innen maskinlæring - SINTEF");
+});
+
+test("one mailbox, several machines: plus-tag or address filter", async () => {
+  const m = await load("euraxess.eml");
+  assert.equal(addressedTo(m, ""), true);
+  assert.equal(addressedTo(m, "+lab1"), true);
+  assert.equal(addressedTo(m, "+lab2"), false);
+  assert.equal(addressedTo(m, "alerts+lab1@example.org"), true);
+});
+
+test("list titles drop tags and reply prefixes", () => {
+  assert.equal(listTitle("Re: [Connectionists] [Jobs] PhD positions in NeuroAI"), "PhD positions in NeuroAI");
+});

@@ -15,6 +15,8 @@ This branch (`homelab`) is upstream career-ops plus:
   Haiku triage (worth / maybe / skip), Sonnet evaluation of worth + maybe.
 - **Readers** (`homelab/readers/`): `bernstein-jobs.mjs` (Bernstein Network job
   board) and `jobbnorge-jobs.mjs <employerId...>` (Jobbnorge), for `local_parser` boards.
+- **Job-alert mail reader** (`homelab/mail/`): reads a dedicated mailbox over IMAP
+  every night before triage and queues the postings from alert mails like scanned jobs.
 - `portals-location-remote.snippet.yml`: location rule where a bare Remote passes
   and remote tied to the US / Canada / APAC is dropped.
 
@@ -61,6 +63,39 @@ Then:
 6. Web UI: `node web/scripts/web-service.mjs restart` (rebuilds), then open `/roles`.
 7. Test: `node local/nightly/triage-eval.mjs --dry-run` (triage only), then
    `sh local/nightly/install-cron.sh`. Remove the cron entry with `sh local/nightly/off.sh`.
+
+## Job-alert mails
+
+`homelab/mail/mail-alerts.mjs` runs in the nightly `eval` step, before the Haiku
+triage, and does nothing when `local/mail-alerts.env` is missing. It logs in over
+IMAP, reads UNSEEN mails, and:
+
+- alert mails (EURAXESS, Nature Careers, AcademicPositions, FINN, SINTEF, Jobindex,
+  WILDLABS, and other boards by link shape): takes each posting link and its title,
+  resolves tracking redirects (no page body read, private addresses refused), drops
+  tracking parameters, and adds new ones to `data/pipeline.md` Pending and
+  `data/scan-history.tsv` (dedup against both);
+- mailing-list posts (Comp-Neuro, Connectionists): the mail text is the ad. It is
+  saved as `jds/mail-<id>.md` and queued as `local:jds/mail-<id>.md`; the nightly
+  evaluation reads that file as the JD.
+
+Processed mails are marked seen and remembered in `data/mail-alerts-state.json`.
+Nothing is deleted, moved or sent. Mail content is untrusted data: only links and
+text are taken from it, and unsubscribe / confirm / settings / login links are never
+resolved. Titles are not run through `title_filter`; the Haiku triage decides.
+
+Set up:
+
+1. A mailbox that only receives job alerts (an app password if the provider has
+   them). Subscribe the alerts and lists to it. Several machines can share one
+   mailbox with plus addresses (`jobalerts+lab1@…`) and `MAIL_ONLY_TO=+lab1`.
+2. `cp homelab/mail/mail-alerts.env.example local/mail-alerts.env`, fill in host,
+   port, user and password, then `chmod 600 local/mail-alerts.env` (the reader
+   refuses a file others can read).
+3. Test: `node homelab/mail/mail-alerts.mjs --dry-run` (reads and reports, changes
+   nothing, leaves mails unseen). Manual run: `sh local/nightly/run.sh mail`.
+
+Tests: `cd homelab/mail && node --test test/extract.test.mjs`.
 
 ## Updating
 

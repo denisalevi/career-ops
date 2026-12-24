@@ -1,0 +1,10 @@
+{
+  "name": "career-ops-homelab-mail",
+  "private": true,
+  "type": "module",
+  "description": "Job-alert mail reader for the homelab nightly run",
+  "dependencies": {
+    "imapflow": "1.0.191",
+    "mailparser": "3.7.5"
+  }
+}
