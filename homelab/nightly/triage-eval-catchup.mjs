@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, rea
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
+import { alwaysKeepMatcher, LOCATION_REASON } from './always-keep.mjs';
 import { CFG } from './cfg.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
@@ -78,7 +79,7 @@ Groups:
 - worth: title clearly matches one of the candidate's archetypes (all are equally targeted) and the location is workable for the candidate
 - maybe: partial or unclear title match, or location needs relocation / is only partly workable, but could plausibly fit
 - skip: off-target title (e.g. sales, finance, HR, pure frontend, internships, PhD-student positions) or unworkable location
-${CFG.triage_location_rule}
+${CFG.triage_location_rule}${(CFG.always_keep || []).length ? `\nNever skip for its location a role whose title or location contains any of: ${CFG.always_keep.join(', ')}.` : ''}
 Never skip a posting just because it looks too senior, and never skip defence roles for being defence: judge them on fit.
 When in doubt between maybe and skip, choose maybe.
 Write ${rel(outFile)} as plain TSV, one line per input line, no header: ID<TAB>worth|maybe|skip<TAB>short reason (max 15 words). Every ID must appear exactly once. Then reply DONE.`;
@@ -108,6 +109,10 @@ if (args.includes('--reuse-triage')) {
 } else {
 { let i = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (i < chunkStarts.length) { const k = i++; await triageChunk(chunkStarts[k]); } })); }
 }
+// always_keep: a triage skip about location does not hold for a role whose title or place matches.
+{ const keep = alwaysKeepMatcher(CFG.always_keep);
+  for (const p of pending) { const t = triage.get(p.id); const k = t && t.group === 'skip' && LOCATION_REASON.test(t.reason) && keep(p.role, p.location);
+    if (k) triage.set(p.id, { group: 'maybe', reason: `${t.reason} (always keep: ${k})` }); } }
 const groupOf = (p) => triage.get(p.id)?.group;
 const counts = { worth: 0, maybe: 0, skip: 0, untriaged: 0 };
 for (const p of pending) counts[groupOf(p) || 'untriaged']++;

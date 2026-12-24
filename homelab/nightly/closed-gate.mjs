@@ -32,6 +32,7 @@ import { buildLocationFilter, DATA_ROOT } from '../../scan.mjs';
 import { ldJsonBlocks } from '../../lib/jd-parse.mjs';
 import { validateUrlSecurity } from '../../liveness-browser.mjs';
 import * as yaml from 'js-yaml';
+import { alwaysKeepMatcher } from './always-keep.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -257,7 +258,12 @@ export async function fetchHtml(url, timeoutMs = 15_000) {
   } catch { return ''; }
 }
 // Decide for one job: {outside: bool, where: string}. Only drops on clear evidence.
-export function locationVerdict({ known = '', text = '', ld = [] } = {}, filter = machineLocationFilter()) {
+// always_keep from this install's nightly.config.json (absent file or key: an empty list).
+function installConfig() { const d = new URL('./', import.meta.url).pathname; for (const f of ['nightly.config.json', 'nightly.config.example.json']) { try { return JSON.parse(readFileSync(d + f, 'utf8')); } catch {} } return {}; }
+const KEEP = alwaysKeepMatcher(installConfig().always_keep);
+export function locationVerdict({ known = '', text = '', ld = [], title = '' } = {}, filter = machineLocationFilter(), keep = KEEP) {
+  const kept = keep(title, known, ...ld.map((x) => `${x.place} ${x.country}`), (String(text).match(/^\*\*Location:\*\*\s*(.+)$/m) || [])[1] || '');
+  if (kept) return { outside: false, where: `always keep: ${kept}` };
   const fromText = (String(text).match(/^\*\*Location:\*\*\s*(.+)$/m) || [])[1] || '';
   // Remote open to Europe, or remote with no country limit, is never "outside".
   if (ld.some((x) => x.remote && (!x.applicantCountries.length || x.applicantCountries.some((c) => !clearlyOutsideEurope(c, /^[A-Za-z]{2}$/.test(c) ? c : ''))))) return { outside: false, where: 'remote' };
@@ -282,8 +288,9 @@ export function locationVerdict({ known = '', text = '', ld = [] } = {}, filter 
 // no part of it passes the filter, e.g. "Austin, TX" with no European city.
 export const HEAD_CHARS = 600;
 export const KEEP_SCAN_CHARS = 4000;
-export function headLocationVerdict(text, filter = machineLocationFilter()) {
+export function headLocationVerdict(text, filter = machineLocationFilter(), keep = KEEP, title = '') {
   const head = String(text || '').slice(0, HEAD_CHARS);
+  if (keep(title, head)) return { outside: false, where: '' };
   // Only lines that read as a place: a "Location:" line, or a short line (<= 6 words).
   const lines = head.split(/\n|\s+\|\s+/).map((l) => l.replace(/^[#*\s-]+|\*+/g, '').trim()).filter(Boolean)
     .map((l) => { const m = l.match(/^(?:locations?|standort|ort|arbeitsort|place|city)\s*:\s*(.+)$/i); return m ? m[1] : (l.split(/\s+/).length <= 6 ? l : ''); })
@@ -314,9 +321,9 @@ export async function gateJobs(jobs, { jdDir, today, resolved, discard, log = ()
     const text = readFileSync(join(jdDir, `${p.bid}.raw.txt`), 'utf8');
     const hasText = /^\*\*Location:\*\*/m.test(text);
     const ld = p.location || hasText ? [] : ldLocations(await fetchHtml(p.url));
-    let v = locationVerdict({ known: p.location || '', text, ld });
+    let v = locationVerdict({ known: p.location || '', text, ld, title: p.role || '' });
     // No place from the scan: the head of the page text is the last source.
-    if (!v.outside && !p.location) { const h = headLocationVerdict(text); if (h.outside) v = h; }
+    if (!v.outside && !p.location && !/^always keep/.test(v.where)) { const h = headLocationVerdict(text, undefined, undefined, p.role || ''); if (h.outside) v = h; }
     if (v.outside) {
       outside.add(p.id);
       resolved.set(p.id, `- [x] ~~${p.url} | ${p.company} | ${p.role}~~ — outside filter: ${v.where} (gate ${today})`);

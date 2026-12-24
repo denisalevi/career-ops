@@ -107,3 +107,18 @@ test('works with a block-list filter as well as an allow list', () => {
     assert.equal(headLocationVerdict('Field engineer\nLocation: Neumayer Station III, Antarctica\n\nAbout us', f).outside, false);
   }
 });
+
+// ---------- always keep ----------
+import { alwaysKeepMatcher, LOCATION_REASON } from '../always-keep.mjs';
+test('always_keep: Marion Island kept with the list, dropped without', () => {
+  const keep = alwaysKeepMatcher(['Antarctic', 'Marion Island', 'Überwinterung', 'overwinter']);
+  const none = alwaysKeepMatcher([]);
+  assert.equal(locationVerdict({ known: 'Marion Island, South Africa' }, euFilter, keep).outside, false);
+  assert.equal(locationVerdict({ known: 'Marion Island, South Africa' }, euFilter, none).outside, true);
+  // the title counts too
+  assert.equal(locationVerdict({ known: 'Cape Town, South Africa', title: 'Überwinterung Expedition Engineer' }, euFilter, keep).outside, false);
+  assert.equal(headLocationVerdict('Station Engineer\nLocation: Hobart, Australia\n\nSub-Antarctic overwinter season', euFilter, keep).outside, false);
+  assert.equal(headLocationVerdict('Station Engineer\nLocation: Hobart, Australia\n\nAbout us', euFilter, none).outside, true);
+  assert.equal(keep('Antarctica Logistics'), '', 'whole words only');
+  assert.ok(LOCATION_REASON.test('US-only role, outside Europe'));
+});
