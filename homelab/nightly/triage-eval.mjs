@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync, renameSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { gateJobs } from './closed-gate.mjs';
 import { CFG } from './cfg.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
@@ -127,6 +128,13 @@ async function fetchOne(p, n) {
 }
 { let i = 0; await Promise.all(Array.from({ length: 6 }, async () => { while (i < toEval.length) { const k = i++; await fetchOne(toEval[k], k + 1); } })); }
 log(`JDs ready=${ready.length} of ${toEval.length}`);
+// Cheap closed-posting gate (no Sonnet for closed postings or landing pages).
+if (!process.argv.includes('--no-gate') && ready.length) {
+  const gateStats = {};
+  const kept = await gateJobs(ready, { jdDir: JD, today, resolved, discard, log, stats: gateStats });
+  ready.splice(0, ready.length, ...kept);
+  log(`closed-posting gate: checked ${gateStats.checked || 0}, closed ${gateStats.closed || 0}, landing page ${gateStats.landing || 0}, Haiku looks ${gateStats.asked || 0}; to evaluate ${ready.length}`);
+}
 
 // ---------- 4. reserve report numbers ----------
 const nums = [];

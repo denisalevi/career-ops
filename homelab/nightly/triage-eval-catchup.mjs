@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync, renameSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { gateJobs } from './closed-gate.mjs';
 import { CFG } from './cfg.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
@@ -203,6 +204,7 @@ function worker(jobs, k) {
   });
 }
 setTimeout(() => { for (const p of children) p.kill('SIGTERM'); log(`hard stop: killed ${children.size} workers`); }, Math.max(0, HARD - Date.now())).unref();
+const GATE = !process.argv.includes('--no-gate'); const gateStats = {};
 let next = 0, gk = 0, fetchN = 0;
 async function lane() {
   while (next < toEval.length) {
@@ -210,6 +212,8 @@ async function lane() {
     const slice = toEval.slice(next, next + JOBS_PER_WORKER); next += slice.length;
     const grp = [];
     for (const p of slice) await fetchOne(p, ++fetchN, grp);
+    // Cheap closed-posting gate (no Sonnet for closed postings or landing pages).
+    if (GATE && grp.length) { const kept = await gateJobs(grp, { jdDir: JD, today, resolved, discard, log, withBrowser: oneBrowser, stats: gateStats }); grp.splice(0, grp.length, ...kept); }
     if (!grp.length) continue;
     const r = await run('node', ['reserve-report-num.mjs', '--count', String(grp.length)]);
     const m = r.stdout.trim().match(/(\d+)(?:-(\d+))?\s*$/);
@@ -222,6 +226,7 @@ async function lane() {
   }
 }
 await Promise.all(Array.from({ length: PARALLEL }, lane));
+if (GATE) log(`closed-posting gate: checked ${gateStats.checked || 0}, closed ${gateStats.closed || 0}, landing page ${gateStats.landing || 0}, Haiku looks ${gateStats.asked || 0}`);
 log(`workers finished: groups ${gk}, jobs sent ${ready.filter((p) => !p.notStarted).length}, stop reason: ${limitHit ? 'usage limit' : Date.now() >= STOP_NEW ? 'deadline' : 'all done'}`);
 
 // ---------- 6. merge + resolve pipeline ----------
