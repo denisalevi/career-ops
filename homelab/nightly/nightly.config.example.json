@@ -5,6 +5,7 @@
   "start": "03:00",
   "map_not_before": "03:50",
   "map_deadline": "04:40",
+  "map_max_scans_per_block": 12,
   "workers": 3,
   "jobs_per_worker": 4,
   "triage_location_rule": "Location: roles in Europe (incl. UK, Norway, Switzerland) or fully remote / remote-from-Europe are workable. Roles only in the US, Canada, Latin America, Asia, India, Australia or Africa are out of scope: skip them. If the location is missing or N/A, decide from the company: a clearly non-European employer (e.g. a US university or national lab) is skip; otherwise use the title.",

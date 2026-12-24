@@ -1,10 +1,10 @@
-// Prints how many Map keyword searches (over the A/B/C configs) are read to their end.
+// Prints how many Map keyword searches (over the block configs A, B, C, ...) are read to their end.
 // Exit 0 when all are done, 1 otherwise.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import * as yaml from 'js-yaml';
 import { buildIndexSearches, indexSearchKey, keywordToQuery } from '../../lib/career-ops-index.mjs';
 const root = process.argv[2];
-const variants = (process.argv[3] || 'ABC').split('');
+const variants = (process.argv[3] || readdirSync(`${root}/data`).map((f) => f.match(/^portals-map-([A-Z])\.yml$/)?.[1]).filter(Boolean).sort().join('')).split('');
 const focusOut = process.argv[4]; // optional: write a Map-only config sending only the keywords not yet read to their end
 // One block: read its own bookmarks (data/map-state/<V>.json); all blocks: the live state file.
 const stFile = variants.length === 1 && existsSync(`${root}/data/map-state/${variants[0]}.json`)
@@ -16,7 +16,7 @@ for (const v of variants) {
   const byQ = new Map(); for (const kw of d.title_filter.positive) { const q = keywordToQuery(kw); if (q && !byQ.has(q.toLowerCase())) byQ.set(q.toLowerCase(), kw); }
   for (const s of buildIndexSearches(d, { firstSeenSince: 'x' }).searches) { qs.set(indexSearchKey(s), s.query); kwOf.set(indexSearchKey(s), byQ.get(s.query.toLowerCase())); }
 }
-// Block C ends with A keywords again; those are finished in the A pass, so C only waits for its own.
+// A block's config may continue with earlier keywords; those are finished in their own pass.
 if (variants.length === 1 && variants[0] !== 'A') {
   const a = yaml.load(readFileSync(`${root}/data/portals-map-A.yml`, 'utf8'));
   for (const s of buildIndexSearches(a, { firstSeenSince: 'x' }).searches) qs.delete(indexSearchKey(s));

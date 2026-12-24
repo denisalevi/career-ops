@@ -23,7 +23,7 @@ case "$1" in
 esac
 do_map() {
   echo "[$(date -Is)] map: all keyword blocks" >>"$LOG"
-  local/nightly/map-blocks.sh "$LOG" $(date -d "today $MAP_END" +%s) 12 2>>"$LOG"
+  local/nightly/map-blocks.sh "$LOG" $(date -d "today $MAP_END" +%s) "$(cfg map_max_scans_per_block)" 2>>"$LOG"
 }
 do_full() {
   { echo "[$(date -Is)] full scan"; timeout 1500 node scan.mjs --quiet 2>&1 | tail -40; } >>"$LOG" 2>&1
