@@ -93,6 +93,8 @@ Set up:
    `MAIL_ONLY_TO=alerts-lab2@…` (one or more, comma-separated); on the machine
    that reads the main address set `MAIL_NOT_TO=` to the other machines'
    addresses, so their mails stay unread for them.
+   Or shared mode (`MAIL_SHARED=1` on every machine): all machines read all alert
+   mails and each triages them against its own profile; nothing is marked seen.
 2. `cp homelab/mail/mail-alerts.env.example local/mail-alerts.env`, fill in host,
    port, user and password, then `chmod 600 local/mail-alerts.env` (the reader
    refuses a file others can read).

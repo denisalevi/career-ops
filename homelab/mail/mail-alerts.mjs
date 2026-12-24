@@ -6,7 +6,7 @@
 // data/pipeline.md Pending like scanned jobs, so the nightly Haiku triage and
 // Sonnet evaluation handle them.
 //
-//   node homelab/mail/mail-alerts.mjs [--dry-run] [--max N]
+//   node homelab/mail/mail-alerts.mjs [--dry-run] [--max N] [--login-test]
 //
 // Settings: local/mail-alerts.env (git-ignored, mode 600), see mail-alerts.env.example.
 // No env file → exits 0 silently. The password is never printed or logged.
@@ -29,6 +29,7 @@ const ROOT = process.env.CAREER_OPS_ROOT || CODE; // data root
 const ENV = join(ROOT, "local", "mail-alerts.env");
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
+const LOGIN_TEST = args.includes("--login-test"); // log in, open the folder read-only, log out; prints OK or the error
 const MAX = args.includes("--max") ? Number(args[args.indexOf("--max") + 1]) || 200 : 200;
 const log = (m) => console.log(`[mail-alerts ${new Date().toISOString()}] ${m}`);
 
@@ -38,11 +39,17 @@ if (mode & 0o077) { log(`refusing: ${ENV.replace(ROOT + "/", "")} is readable by
 const env = Object.fromEntries(readFileSync(ENV, "utf8").split(/\r?\n/).map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean)
   .map((m) => [m[1], m[2].replace(/^(['"])(.*)\1$/, "$2")]));
 const HOST = env.MAIL_IMAP_HOST, USER = env.MAIL_IMAP_USER, PASS = env.MAIL_IMAP_PASS;
-if (!HOST || !USER || !PASS) { log("MAIL_IMAP_HOST, MAIL_IMAP_USER and MAIL_IMAP_PASS must be set"); process.exit(1); }
+if (!HOST || !USER) { log("MAIL_IMAP_HOST and MAIL_IMAP_USER must be set"); process.exit(1); }
+if (!PASS) { log("idle: MAIL_IMAP_PASS is empty in local/mail-alerts.env (set it with local/set-mail-password.sh)"); process.exit(0); }
 const PORT = Number(env.MAIL_IMAP_PORT || 993);
 const FOLDER = env.MAIL_IMAP_FOLDER || "INBOX";
 const ONLY_TO = env.MAIL_ONLY_TO || "";
 const NOT_TO = env.MAIL_NOT_TO || "";
+// Shared mode: several machines read the SAME mails (each triages them against its own
+// profile). Nothing is marked seen; each machine remembers what it processed in its own
+// data/mail-alerts-state.json and reads the last MAIL_SHARED_DAYS days (default 14).
+const SHARED = env.MAIL_SHARED === "1";
+const SHARED_DAYS = Number(env.MAIL_SHARED_DAYS || 14);
 
 // ---------- redirect resolution (no body read, no private addresses) ----------
 const { isBlockedAddress } = await import(join(CODE, "providers", "_ip-guard.mjs"));
@@ -89,12 +96,16 @@ const { withPipelineLock } = await import(join(CODE, "pipeline-lock.mjs"));
 const client = new ImapFlow({ host: HOST, port: PORT, secure: PORT === 993 || env.MAIL_IMAP_TLS === "1", auth: { user: USER, pass: PASS }, logger: false });
 client.on("error", () => {});
 try { await client.connect(); } catch (e) { log(`login failed: ${String(e?.responseText || e?.message || e).replace(PASS, "***").slice(0, 200)}`); process.exit(1); }
+if (LOGIN_TEST) {
+  try { await client.mailboxOpen(FOLDER, { readOnly: true }); console.log("OK"); } catch (e) { console.log(`ERROR: ${String(e?.responseText || e?.message || e).replace(PASS, "***").slice(0, 200)}`); }
+  await client.logout().catch(() => {}); process.exit(0);
+}
 
 const offers = [], listAds = [], seenUids = [];
 let mails = 0, skippedOther = 0;
 const lock = await client.getMailboxLock(FOLDER);
 try {
-  const uids = (await client.search({ seen: false }, { uid: true })) || [];
+  const uids = (await client.search(SHARED ? { since: new Date(Date.now() - SHARED_DAYS * 864e5) } : { seen: false }, { uid: true })) || [];
   for (const uid of uids.slice(0, MAX)) {
     const msg = await client.fetchOne(String(uid), { source: true, uid: true }, { uid: true });
     if (!msg?.source) continue;
@@ -105,7 +116,7 @@ try {
     if (!addressedTo(mail, ONLY_TO, NOT_TO)) { skippedOther++; continue; } // for another machine: leave unseen
     mails++;
     const mid = idOf(msg, parsed);
-    if (state.done[mid]) { seenUids.push(uid); continue; }
+    if (state.done[mid]) { if (!SHARED) seenUids.push(uid); continue; }
     const { kind, source, items } = extractJobs(mail);
     for (const it of items) {
       if (kind === "list") {
@@ -117,7 +128,7 @@ try {
       offers.push({ url: stripTracking(final), title: it.title, company: it.company, location: "", source: `mail-alerts:${source}` });
     }
     log(`mail "${String(mail.subject).slice(0, 80)}" (${source}): ${items.length} candidate(s)`);
-    seenUids.push(uid);
+    if (!SHARED) seenUids.push(uid);
     state.done[mid] = new Date().toISOString().slice(0, 10);
   }
 
