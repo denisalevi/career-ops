@@ -18,8 +18,8 @@ LOG="data/nightly/$DAY.log"
 exec 9>"$ROOT/data/nightly/.lock"
 flock -w 3600 9 || { echo "[$(date -Is)] $1: lock timeout" >>"$LOG"; exit 1; }
 case "$1" in
-  map|full|eval|night) ;;
-  *) echo "usage: run.sh map|full|eval|night"; exit 2 ;;
+  map|full|eval|night|mail) ;;
+  *) echo "usage: run.sh map|full|eval|night|mail"; exit 2 ;;
 esac
 do_map() {
   echo "[$(date -Is)] map: all keyword blocks" >>"$LOG"

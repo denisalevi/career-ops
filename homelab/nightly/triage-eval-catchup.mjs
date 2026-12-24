@@ -28,7 +28,8 @@ const WORKER_TIMEOUT_MS = 50 * 60_000;
 const TRIAGE_CHUNK = 120;
 
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: CFG.timezone || 'Europe/Berlin' }).format(new Date());
-const stamp = today.replace(/-/g, '');
+// --id-tag X: a second run on the same day gets its own batch ids (c20261224X-001 …)
+const stamp = today.replace(/-/g, '') + (args.includes('--id-tag') ? String(args[args.indexOf('--id-tag') + 1]).replace(/[^a-z0-9]/gi, '') : '');
 const RUN = join(ROOT, 'batch/nightly', today + '-catchup');
 const JD = join(RUN, 'jd');
 mkdirSync(JD, { recursive: true });

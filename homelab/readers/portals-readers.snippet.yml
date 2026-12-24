@@ -1,0 +1,54 @@
+# Paste under tracked_companies: in portals.yml and set the search terms (args) for the profile.
+  - name: Nature Careers (search feeds)
+    careers_url: https://www.nature.com/naturecareers/jobs/
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/nature-careers-jobs.mjs
+      args: ["machine learning", "data science"]
+      format: jobs-json-v1
+      timeout_ms: 120000
+    enabled: true
+    notes: "Public RSS search feeds, one request per term (homelab reader)"
+  - name: FINN.no jobs (search)
+    careers_url: https://www.finn.no/job/search
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/finn-jobs.mjs
+      args: ["maskinlæring", "forsker"]
+      format: jobs-json-v1
+      timeout_ms: 120000
+    enabled: true
+    notes: "Norway; public search result pages, one per term (homelab reader)"
+  - name: Helmholtz job exports
+    careers_url: https://www.helmholtz.de/en/jobs
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/helmholtz-jobs.mjs
+      format: jobs-json-v1
+      timeout_ms: 120000
+    enabled: true
+    notes: "All Helmholtz centres, two public XML exports; title_filter applies (homelab reader)"
+  - name: SINTEF vacancies
+    careers_url: https://www.sintef.no/en/sintef-group/career/vacant-positions/
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/sintef-jobs.mjs
+      format: jobs-json-v1
+      timeout_ms: 60000
+    enabled: true
+    notes: "Norway; public HR-Manager vacancy list (homelab reader)"
+  - name: EURAXESS (search)
+    careers_url: https://euraxess.ec.europa.eu/jobs/search
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/euraxess-jobs.mjs
+      args: ["machine learning"]
+      format: jobs-json-v1
+      timeout_ms: 400000
+    enabled: false
+    notes: "OFF: the public search page ignores the search terms without JS and only shows the newest 10 jobs; EURAXESS stays on the email-alert list"

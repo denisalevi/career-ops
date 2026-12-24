@@ -13,8 +13,18 @@ This branch (`homelab`) is upstream career-ops plus:
 - **Nightly kit** (`homelab/nightly/`): full scan, then career-ops Map scans of *all*
   `title_filter.positive` keywords in blocks of 24 until each is read to its end,
   Haiku triage (worth / maybe / skip), Sonnet evaluation of worth + maybe.
-- **Readers** (`homelab/readers/`): `bernstein-jobs.mjs` (Bernstein Network job
-  board) and `jobbnorge-jobs.mjs <employerId...>` (Jobbnorge), for `local_parser` boards.
+- **Readers** (`homelab/readers/`, copied to `local/` by install.sh), for `local_parser`
+  entries in `portals.yml`; scan.mjs applies title, location and age filters and dedup:
+  - `bernstein-jobs.mjs` (Bernstein Network job board), `jobbnorge-jobs.mjs <employerId...>` (Jobbnorge)
+  - `nature-careers-jobs.mjs ["term" ...]`: Nature Careers public RSS search feeds
+  - `finn-jobs.mjs ["term" ...]`: FINN.no (Norway) public search result pages
+  - `helmholtz-jobs.mjs`: all Helmholtz centres, two public XML exports
+  - `sintef-jobs.mjs`: SINTEF's public HR-Manager vacancy list
+  - `euraxess-jobs.mjs`: works only partly (the page ignores search terms without JS and
+    shows the newest 10); keep EURAXESS on email alerts
+  Polite by design: one pass per night, a pause between requests, an honest user agent,
+  public pages and feeds only. AcademicPositions and Jobindex block automated reads:
+  use their email alerts. Example `portals.yml` entries: `homelab/readers/portals-readers.snippet.yml`.
 - **Job-alert mail reader** (`homelab/mail/`): reads a dedicated mailbox over IMAP
   every night before triage and queues the postings from alert mails like scanned jobs.
 - `portals-location-remote.snippet.yml`: location rule where a bare Remote passes
