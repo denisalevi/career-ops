@@ -5,8 +5,11 @@ This branch (`homelab`) is upstream career-ops plus:
 - **Roles page** (`/roles` in the web UI): every evaluated role as a card, with
   filters that combine (text, location, region tag, category, min score, status,
   defence / too-senior / triage flags) and a score sort kept across filters.
-  Categories and region chips are per install, from `config/roles-board.json`
-  (git-ignored; start from `config/roles-board.example.json`).
+  Each card shows the place (as posted) and the work mode (Remote / Hybrid /
+  On-site / mode unknown), with a work-mode filter. Categories, region chips and
+  "highlight places" (a star label on matching cards; no effect on score or order)
+  are per install, from `config/roles-board.json` (git-ignored; start from
+  `config/roles-board.example.json`).
 - **Nightly kit** (`homelab/nightly/`): full scan, then career-ops Map scans of *all*
   `title_filter.positive` keywords in blocks of 24 until each is read to its end,
   Haiku triage (worth / maybe / skip), Sonnet evaluation of worth + maybe.
@@ -44,14 +47,19 @@ Then:
    catalog rebuilds at about 01:40 Europe/Berlin), `workers` (3 on a 4 GB machine),
    `triage_location_rule`, `region_tags`, `worker_rules`.
 2. Edit `config/roles-board.json`: one category per archetype in `modes/_profile.md`
-   (`pattern` is a case-insensitive regex on the report's archetype text), and
-   `regions` matching the tags in `region_tags`.
-3. `portals.yml`: `index_per_company: 10000` (top level, no per-company cap on Map
+   (`pattern` is a case-insensitive regex on the report's archetype text),
+   `regions` matching the tags in `region_tags`, and `highlight` places.
+3. Add this house rule to `modes/_custom.md` (under Output Preferences), so every
+   evaluation writes the two header lines the Roles page reads (older reports get
+   them derived from the report and archived JD text):
+   `- **Place and work mode in every evaluation report.** Right after the **Region:** header line, write exactly two more lines: **Place:** <city, country as the posting states it; several separated by " / "; "not stated" if none> and **Work mode:** <exactly one of Remote | Hybrid | On-site | mode unknown>. Take the work mode only from what the posting says; if it does not say, write mode unknown. Never guess either field.`
+   The nightly scripts state the same rule in their worker prompt.
+4. `portals.yml`: `index_per_company: 10000` (top level, no per-company cap on Map
    offers) and the remote rule from `homelab/portals-location-remote.snippet.yml`.
    Run `node validate-portals.mjs` afterwards.
-4. Map consent is asked once on the first scan that uses the Map.
-5. Web UI: `node web/scripts/web-service.mjs restart` (rebuilds), then open `/roles`.
-6. Test: `node local/nightly/triage-eval.mjs --dry-run` (triage only), then
+5. Map consent is asked once on the first scan that uses the Map.
+6. Web UI: `node web/scripts/web-service.mjs restart` (rebuilds), then open `/roles`.
+7. Test: `node local/nightly/triage-eval.mjs --dry-run` (triage only), then
    `sh local/nightly/install-cron.sh`. Remove the cron entry with `sh local/nightly/off.sh`.
 
 ## Updating

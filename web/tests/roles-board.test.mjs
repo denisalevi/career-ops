@@ -14,7 +14,7 @@ const cfg = normalizeConfig({
 
 test("config: bad patterns dropped, defaults when missing", () => {
   assert.deepEqual(cfg.categories.map((c) => c.id), ["fde", "automation", "postdoc"]);
-  assert.deepEqual(normalizeConfig(null), { categories: [], regions: DEFAULT_REGIONS });
+  assert.deepEqual(normalizeConfig(null), { categories: [], regions: DEFAULT_REGIONS, highlights: [] });
 });
 test("categories from archetype text, several allowed", () => {
   assert.deepEqual(categoriesFor("AI Forward Deployed Engineer; secondary: AI Automation / Agent Engineering", cfg.categories), ["fde", "automation"]);
@@ -38,4 +38,30 @@ test("filter keeps score sort", () => {
   assert.deepEqual(filterAndSort(items, { cats: ["fde"] }).map((i) => i.n), [4, 2, 1]);
   assert.deepEqual(filterAndSort(items, { cats: ["fde", "postdoc"], catMode: "all" }).map((i) => i.n), [4]);
   assert.deepEqual(filterAndSort(items, { regions: ["Berlin"], min: 3.5 }).map((i) => i.n), [4, 3]);
+});
+import { placeAndMode, highlightsFor, modeFromJd } from "../src/lib/roles-board.mjs";
+
+test("place and mode: header lines win", () => {
+  const r = placeAndMode("**Region:** Europe (Lisbon, Portugal; hybrid)\n**Place:** Porto, Portugal\n**Work mode:** On-site\n");
+  assert.deepEqual(r, { place: "Porto, Portugal", mode: "On-site", source: "header" });
+});
+test("place and mode derived from Region line and JD, else unknown", () => {
+  assert.deepEqual(placeAndMode("**Region:** Europe (Lisbon, Portugal; hybrid)\n"), { place: "Lisbon, Portugal", mode: "Hybrid", source: "derived" });
+  const jd = "**Region:** Berlin\n\n## Job Description (archived verbatim)\nLocation: Berlin, Germany\nWe work fully remote across Europe.\n";
+  assert.deepEqual(placeAndMode(jd, "", "Berlin"), { place: "Berlin, Germany", mode: "Remote", source: "derived" });
+  assert.equal(placeAndMode("**Region:** Germany\n\n## Job Description (archived verbatim)\nGreat team.\n").mode, "mode unknown");
+  assert.equal(modeFromJd("Work remotely or on-site, your choice"), "");
+});
+test("highlight places: plain names and country patterns, no effect on order", () => {
+  const { highlights } = normalizeConfig({ highlight: ["Berlin", "Lisbon", { label: "Norway", pattern: "norway|norge|trondheim|tromsø" }] });
+  assert.deepEqual(highlightsFor("Tromsø, Troms | Norway", highlights), ["Norway"]);
+  assert.deepEqual(highlightsFor("Lisbon, Portugal", highlights), ["Lisbon"]);
+  assert.deepEqual(highlightsFor("Munich", highlights), []);
+});
+import { cleanPlace } from "../src/lib/roles-board.mjs";
+test("place without mode or contract words", () => {
+  assert.equal(cleanPlace("Berlin | Hybrid | FullTime"), "Berlin");
+  assert.equal(cleanPlace("Hybrid Germany"), "Germany");
+  assert.equal(cleanPlace("Remote"), "");
+  assert.equal(cleanPlace("Oslo, Oslo, Norway"), "Oslo, Oslo, Norway");
 });

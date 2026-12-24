@@ -168,6 +168,7 @@ Read \`batch/batch-prompt.md\` in full first: it is your complete instruction se
 Overrides to batch-prompt.md for this run:
 - NO PDF: treat it as the --skip-pdf path (PDF column ❌, "pdf": null).
 - Do NOT run merge-tracker.mjs and do NOT edit data/applications.md, data/pipeline.md, portals.yml, config/, modes/ or cv.md. Do not release report-number reservations. Write only the report \`reports/{report_num}-{company-slug}-${today}.md\` and the tracker addition \`batch/tracker-additions/{batch_id}.tsv\` exactly as batch-prompt.md specifies.
+- Report header: right after the **Region:** line write exactly two more lines, \`**Place:** <city, country as the posting states it; several places separated by " / "; "not stated" if the posting names none>\` and \`**Work mode:** <exactly one of Remote | Hybrid | On-site | mode unknown>\`. Take the work mode only from what the posting says; if it does not say, write \`mode unknown\`. Never guess either field.
 - Follow modes/_profile.md and modes/_custom.md. ${CFG.worker_rules} ${CFG.region_tags}, followed by the job's triage tag given in its line (e.g. \`[triage: maybe]\`), and add a \`**Region:**\` line to the report header. Status is always \`Evaluated\` (never SKIP) unless batch-prompt.md's dealbreaker or blacklist gate fires.
 - If the JD file holds a job-board listing or a different role than the line names, write nothing for that job and report it as failed.
 - Web research: at most 2 WebSearch/WebFetch calls per job, none if the JD answers it. If a tool is denied, continue without it.

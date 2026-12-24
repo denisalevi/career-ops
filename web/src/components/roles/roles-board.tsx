@@ -11,12 +11,12 @@ import { ExternalLink, FileText, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CompanyLogo } from "@/components/company-logo";
 import { scoreTone } from "@/lib/format";
-import { filterAndSort } from "@/lib/roles-board.mjs";
+import { WORK_MODES, filterAndSort } from "@/lib/roles-board.mjs";
 import { statusWriteError } from "@/lib/home/status-result.mjs";
 
 export type RoleItem = {
   n: string; date: string; company: string; role: string; score: string; status: string; notes: string;
-  region: string; location: string; archetype: string; categories: string[];
+  region: string; location: string; place: string; mode: string; highlights: string[]; archetype: string; categories: string[];
   decision: string; plus: string; minus: string; legitimacy: string; postingUrl: string;
   flags: { defence: boolean; tooSenior: boolean; triage: string }; hasReport: boolean;
 };
@@ -26,10 +26,10 @@ const PAGE = 60;
 
 type Tri = "any" | "only" | "hide";
 type Filters = {
-  q: string; loc: string; regions: string[]; cats: string[]; catMode: "any" | "all"; min: number;
+  q: string; loc: string; regions: string[]; modes: string[]; highlighted: "any" | "only"; cats: string[]; catMode: "any" | "all"; min: number;
   statuses: string[]; defence: Tri; tooSenior: Tri; triage: string[]; sort: "score" | "date" | "company"; dir: "asc" | "desc";
 };
-const DEFAULTS: Filters = { q: "", loc: "", regions: [], cats: [], catMode: "any", min: 0, statuses: [], defence: "any", tooSenior: "any", triage: [], sort: "score", dir: "desc" };
+const DEFAULTS: Filters = { q: "", loc: "", regions: [], modes: [], highlighted: "any", cats: [], catMode: "any", min: 0, statuses: [], defence: "any", tooSenior: "any", triage: [], sort: "score", dir: "desc" };
 
 function fromUrl(): Filters {
   if (typeof window === "undefined") return DEFAULTS;
@@ -37,7 +37,7 @@ function fromUrl(): Filters {
   const list = (k: string) => (p.get(k) ? p.get(k)!.split(",").filter(Boolean) : []);
   const tri = (k: string): Tri => (["only", "hide"].includes(p.get(k) ?? "") ? (p.get(k) as Tri) : "any");
   return {
-    q: p.get("q") ?? "", loc: p.get("loc") ?? "", regions: list("region"), cats: list("cat"),
+    q: p.get("q") ?? "", loc: p.get("loc") ?? "", regions: list("region"), modes: list("mode"), highlighted: p.get("hl") === "only" ? "only" : "any", cats: list("cat"),
     catMode: p.get("catmode") === "all" ? "all" : "any", min: Number(p.get("min")) || 0, statuses: list("status"),
     defence: tri("defence"), tooSenior: tri("senior"), triage: list("triage"),
     sort: (["date", "company"].includes(p.get("sort") ?? "") ? p.get("sort") : "score") as Filters["sort"],
@@ -49,6 +49,8 @@ function toUrl(f: Filters) {
   if (f.q) p.set("q", f.q);
   if (f.loc) p.set("loc", f.loc);
   if (f.regions.length) p.set("region", f.regions.join(","));
+  if (f.modes.length) p.set("mode", f.modes.join(","));
+  if (f.highlighted === "only") p.set("hl", "only");
   if (f.cats.length) p.set("cat", f.cats.join(","));
   if (f.catMode === "all") p.set("catmode", "all");
   if (f.min) p.set("min", String(f.min));
@@ -74,7 +76,7 @@ const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x
 
 type Category = { id: string; label: string; pattern: string };
 
-export function RolesBoard({ items: initial, categories, regions, configError }: { items: RoleItem[]; categories: Category[]; regions: string[]; configError?: string }) {
+export function RolesBoard({ items: initial, categories, regions, hasHighlights, configError }: { items: RoleItem[]; categories: Category[]; regions: string[]; hasHighlights?: boolean; configError?: string }) {
   const catLabel = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c.label])), [categories]);
   const [items, setItems] = useState(initial);
   const [f, setF] = useState<Filters>(DEFAULTS);
@@ -95,6 +97,12 @@ export function RolesBoard({ items: initial, categories, regions, configError }:
     for (const it of items) c[it.region || "—"] = (c[it.region || "—"] ?? 0) + 1;
     return c;
   }, [items]);
+  const modeCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const it of items) c[it.mode || "mode unknown"] = (c[it.mode || "mode unknown"] ?? 0) + 1;
+    return c;
+  }, [items]);
+  const hlCount = useMemo(() => items.filter((it) => it.highlights.length).length, [items]);
   const active = JSON.stringify({ ...f, sort: "score", dir: "desc" }) !== JSON.stringify({ ...DEFAULTS });
 
   const onStatus = (n: string, status: string) => setItems((old) => old.map((it) => (it.n === n ? { ...it, status } : it)));
@@ -148,6 +156,11 @@ export function RolesBoard({ items: initial, categories, regions, configError }:
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-medium text-faint">Region</span>
           {[...regions, "—"].map((r) => <Chip key={r} on={f.regions.includes(r)} onClick={() => set({ regions: toggle(f.regions, r) })}>{r === "—" ? "no tag" : r} <span className="tabular-nums text-faint">{regionCounts[r] ?? 0}</span></Chip>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-medium text-faint">Work mode</span>
+          {WORK_MODES.map((m: string) => <Chip key={m} on={f.modes.includes(m)} onClick={() => set({ modes: toggle(f.modes, m) })}>{m} <span className="tabular-nums text-faint">{modeCounts[m] ?? 0}</span></Chip>)}
+          {hasHighlights && <Chip on={f.highlighted === "only"} onClick={() => set({ highlighted: f.highlighted === "only" ? "any" : "only" })} title="Only roles in one of your highlight places">★ highlight places only <span className="tabular-nums text-faint">{hlCount}</span></Chip>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-medium text-faint">Status</span>
@@ -207,6 +220,9 @@ function RoleCard({ it, catLabel, onStatus }: { it: RoleItem; catLabel: Record<s
         )}
       </div>
       <div className="flex flex-wrap gap-1 text-[11px]">
+        {it.highlights.map((h) => <span key={h} className="rounded bg-amber-400/20 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-300">★ {h}</span>)}
+        <span className="max-w-full truncate rounded bg-surface-hover px-1.5 py-0.5 text-foreground/80" title={it.place || "place not stated"}>{it.place || "place not stated"}</span>
+        <span className={cn("rounded px-1.5 py-0.5", it.mode === "mode unknown" ? "border border-dashed border-border text-faint" : "bg-violet-500/10 text-violet-700 dark:text-violet-300")}>{it.mode}</span>
         {it.region && <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-700 dark:text-sky-400">{it.region}</span>}
         {it.categories.map((c) => <span key={c} className="rounded bg-brand-soft px-1.5 py-0.5 text-brand-text">{catLabel[c] ?? c}</span>)}
         {it.flags.defence && <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-red-700 dark:text-red-400">DEFENCE</span>}
