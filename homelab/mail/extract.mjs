@@ -18,6 +18,8 @@ export const SOURCES = [
   { id: "sintef", label: "SINTEF", from: /sintef/i, job: /sintef\.no\/.*(?:vacanc|ledige|stilling|career|karriere|job)|(?:webcruiter|easycruit|jobbnorge)\.[a-z.]+\/.+/i },
   { id: "jobindex", label: "Jobindex", from: /jobindex/i, job: /jobindex\.dk\/(?:vis-job|jobannonce|c\?|job\/)/i },
   { id: "wildlabs", label: "WILDLABS", from: /wildlabs/i, job: /wildlabs\.net\/(?:job|jobs|opportunit)/i },
+  // Teaser pages without an account: the nightly worker finds the employer's own posting first (homelab/nightly/teaser.mjs).
+  { id: "conservation-careers", label: "Conservation Careers", from: /conservation-?careers/i, job: /conservation-careers\.com\/job\/[\w-]+/i },
 ];
 
 /** Mailing lists where the mail text itself is the ad. */

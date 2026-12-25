@@ -92,3 +92,10 @@ test("list administration (welcome, confirm, reminders) is never queued as a job
     assert.ok(!isListAdmin({ subject, from: "pi@uni.example", headers: {} }), subject);
   assert.ok(!isListAdmin({ subject: "Postdoc opening in my lab", from: "connectionists-bounces@lists.example.org", headers: {} }));
 });
+
+test("Conservation Careers alert: posting links kept, alert settings dropped", () => {
+  const r = extractJobs({ from: "Conservation Careers <jobs@conservation-careers.com>", subject: "New jobs for you", html: '<a href="https://www.conservation-careers.com/job/data-analyst-2/">Data Analyst</a> <a href="https://www.conservation-careers.com/conservation-jobs/?action=add_alert">Manage alerts</a> <a href="https://www.conservation-careers.com/my-account/">My account</a>' });
+  assert.equal(r.source, "Conservation Careers");
+  assert.deepEqual(r.items.map((i) => i.url), ["https://www.conservation-careers.com/job/data-analyst-2/"]);
+  assert.equal(isPostingUrl("https://www.conservation-careers.com/job/programme-coordinator-2/", "Conservation Careers"), true);
+});
