@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { simpleParser } from "mailparser";
-import { extractJobs, addressedTo, stripTracking, isPostingUrl, listTitle, classify } from "../extract.mjs";
+import { extractJobs, addressedTo, stripTracking, isPostingUrl, listTitle, classify, isListAdmin } from "../extract.mjs";
 
 const load = async (f) => {
   const p = await simpleParser(readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -70,4 +70,25 @@ test("shared mailbox with aliases (no plus addressing): MAIL_ONLY_TO list and MA
   assert.equal(addressedTo(main, "alerts-annie@example.de alerts-x@example.de"), false);
   assert.equal(addressedTo(to("alerts-x@example.de", "cc"), "alerts-annie@example.de, alerts-x@example.de"), true);
   assert.equal(addressedTo(main, "alerts-annie@example.de"), false, "full address must match exactly, not as a substring");
+});
+
+test("list administration (welcome, confirm, reminders) is never queued as a job", async () => {
+  const m = await load("connectionists-welcome.eml");
+  assert.equal(classify(m).kind, "list"); // it does come from the list ...
+  assert.ok(isListAdmin(m));
+  const r = extractJobs(m); // ... but it is not an ad
+  assert.equal(r.kind, "admin");
+  assert.deepEqual(r.items, []);
+  // the same welcome without the Mailman header is caught by its subject
+  assert.ok(isListAdmin({ ...m, headers: {} }));
+  for (const subject of ["confirm 10bd21f53f429d3ede00a8fbb62dbb2db9f56e9a", "Your subscription to the Comp-neuro list",
+    "mailman.example.org mailing list memberships reminder", "[Connectionists] Welcome to the list"])
+    assert.ok(isListAdmin({ subject, headers: {} }), subject);
+  // real ads from the list stay ads
+  const ad = await load("compneuro.eml");
+  assert.ok(!isListAdmin(ad));
+  for (const subject of ["[Connectionists] Postdoc position in NeuroAI, Berlin", "Re: [Comp-neuro] PhD positions: confirmed funding",
+    "[Connectionists] Call for papers: workshop on subscription-free models"])
+    assert.ok(!isListAdmin({ subject, from: "pi@uni.example", headers: {} }), subject);
+  assert.ok(!isListAdmin({ subject: "Postdoc opening in my lab", from: "connectionists-bounces@lists.example.org", headers: {} }));
 });

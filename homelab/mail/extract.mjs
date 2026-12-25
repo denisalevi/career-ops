@@ -66,6 +66,20 @@ export function textLinks(text) {
 
 const header = (mail, name) => String(mail?.headers?.[name.toLowerCase()] ?? "");
 
+/**
+ * List administration, not an ad: welcome, subscribe/unsubscribe confirmations, password
+ * and membership reminders, moderation notices. Mailman marks most with
+ * X-List-Administrivia and sends them from <list>-request/-owner/-bounces or mailman@.
+ */
+const ADMIN_SUBJECT = /^\s*(?:(?:re|fwd?)\s*:\s*)?(?:\[[^\]]{1,40}\]\s*)?(?:welcome to\b|confirm\b|your (?:subscription|membership|message to)\b|subscription (?:confirmation|request|notice)|(?:un)?subscribe\b|you have been (?:un)?subscribed|.*\bmailing list memberships? reminder|.*\bpassword reminder|.*\bpost (?:to|awaits)\b.*\bmoderat|.*\bdigest options\b)/i;
+const ADMIN_FROM = /(?:-(?:request|owner|bounces|admin|confirm)@|^\s*(?:.*<)?mailman(?:-owner)?@|listserv@|majordomo@|sympa@)/i;
+export function isListAdmin(mail) {
+  if (/^\s*yes\b/i.test(header(mail, "x-list-administrivia"))) return true;
+  if (ADMIN_SUBJECT.test(String(mail?.subject || ""))) return true;
+  const from = `${mail?.from || ""} ${header(mail, "sender")}`;
+  return ADMIN_FROM.test(from) && !/\b(?:position|postdoc|phd|job|vacanc|hiring|opening|fellowship)/i.test(String(mail?.subject || ""));
+}
+
 /** Which known source or list a mail comes from: { kind: "source"|"list"|"unknown", def }. */
 export function classify(mail) {
   const from = `${mail.from || ""} ${header(mail, "list-id")} ${header(mail, "sender")}`;
@@ -90,6 +104,8 @@ const plausibleTitle = (t) => t && t.length >= 6 && t.length <= 200 && !/^(?:app
  */
 export function extractJobs(mail) {
   const { kind, def } = classify(mail);
+  // List administration is never queued as a job (it can hold the list password, too).
+  if (isListAdmin(mail)) return { kind: "admin", source: def?.label ? `${def.label} (list admin)` : "list admin", items: [] };
   const links = [...htmlLinks(mail.html), ...textLinks(mail.text)].filter((l) => !NEVER.test(l.href) && !NEVER.test(l.text));
   if (kind === "list") {
     // The mail is the ad: one item, titled by the subject, pointing at the first

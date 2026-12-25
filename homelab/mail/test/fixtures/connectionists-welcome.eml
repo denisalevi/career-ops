@@ -1,0 +1,30 @@
+From: connectionists-request@lists.example.org
+To: job-alerts@mail.example
+Subject: Welcome to the "Connectionists" mailing list
+List-Id: Connectionists <connectionists.lists.example.org>
+X-List-Administrivia: yes
+Message-ID: <welcome1@lists.example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Welcome to the Connectionists@lists.example.org mailing list!
+Connectionists is a moderated mailing list for discussion of neural
+networks and cognitive or computational neuroscience.
+
+To post to this list, send your message to:
+
+  connectionists@lists.example.org
+
+General information about the mailing list is at:
+
+  https://lists.example.org/mailman/listinfo/connectionists
+
+If you ever want to unsubscribe or change your options (eg, switch to
+or from digest mode, change your password, etc.), visit your
+subscription page at:
+
+  https://lists.example.org/mailman/options/connectionists/job-alerts%40mail.example
+
+You must know your password to change your options. It is:
+
+  examplepw
