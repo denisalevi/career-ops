@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categoriesFor, regionTag, flagsFor, filterAndSort, archetypeText, normalizeConfig, DEFAULT_REGIONS } from "../src/lib/roles-board.mjs";
+import { categoriesFor, regionTag, flagsFor, filterAndSort, archetypeText, normalizeConfig, DEFAULT_REGIONS } from "../../src/lib/roles-board.mjs";
 
 const cfg = normalizeConfig({
   categories: [
@@ -39,7 +39,7 @@ test("filter keeps score sort", () => {
   assert.deepEqual(filterAndSort(items, { cats: ["fde", "postdoc"], catMode: "all" }).map((i) => i.n), [4]);
   assert.deepEqual(filterAndSort(items, { regions: ["Berlin"], min: 3.5 }).map((i) => i.n), [4, 3]);
 });
-import { placeAndMode, highlightsFor, modeFromJd } from "../src/lib/roles-board.mjs";
+import { placeAndMode, highlightsFor, modeFromJd } from "../../src/lib/roles-board.mjs";
 
 test("place and mode: header lines win", () => {
   const r = placeAndMode("**Region:** Europe (Lisbon, Portugal; hybrid)\n**Place:** Porto, Portugal\n**Work mode:** On-site\n");
@@ -58,7 +58,7 @@ test("highlight places: plain names and country patterns, no effect on order", (
   assert.deepEqual(highlightsFor("Lisbon, Portugal", highlights), ["Lisbon"]);
   assert.deepEqual(highlightsFor("Munich", highlights), []);
 });
-import { cleanPlace } from "../src/lib/roles-board.mjs";
+import { cleanPlace } from "../../src/lib/roles-board.mjs";
 test("place without mode or contract words", () => {
   assert.equal(cleanPlace("Berlin | Hybrid | FullTime"), "Berlin");
   assert.equal(cleanPlace("Hybrid Germany"), "Germany");
