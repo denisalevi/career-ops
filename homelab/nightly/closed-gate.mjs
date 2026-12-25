@@ -353,6 +353,10 @@ export async function gateJobs(jobs, { jdDir, today, resolved, discard, log = ()
 
 // ---------- CLI ----------
 const isMain = isMainModule(import.meta.url);
+if (isMain && (process.argv.includes('--help') || process.argv.includes('-h'))) {
+  console.log('usage: node closed-gate.mjs [--labelled <file>] [--no-haiku] …  closed-posting gate for the nightly runner (normally imported, see gateJobs)');
+  process.exit(0);
+}
 if (isMain) {
   const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
   const noHaiku = process.argv.includes('--no-haiku');

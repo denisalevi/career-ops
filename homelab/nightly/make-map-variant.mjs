@@ -17,6 +17,10 @@ export function variantKeywords(pos, v) {
   const start = i * BLOCK;
   return i === n - 1 ? pos.slice(start) : [...pos.slice(start), ...pos.slice(0, start)];
 }
+if (isMainModule(import.meta.url) && (process.argv.includes('--help') || process.argv.includes('-h'))) {
+  console.log('usage: node make-map-variant.mjs <root> <block letter>   writes the Map-only portals variant for one keyword block');
+  process.exit(0);
+}
 if (isMainModule(import.meta.url)) {
   const [root, v] = process.argv.slice(2);
   const d = yaml.load(readFileSync(`${root}/portals.yml`, 'utf8'));

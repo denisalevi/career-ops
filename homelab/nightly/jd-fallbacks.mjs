@@ -158,6 +158,7 @@ export async function readFallback(url, { fetchImpl = fetch, browser = shadowTex
 
 if (isMainModule(import.meta.url)) {
   const url = process.argv[2];
+  if (url === '--help' || url === '-h') { console.log('usage: node jd-fallbacks.mjs <url>   JSON {text}|{closed}|{miss}'); process.exit(0); }
   if (!url) { console.error('usage: node jd-fallbacks.mjs <url>'); process.exit(2); }
   const out = await readFallback(url);
   process.stdout.write(JSON.stringify(out));
