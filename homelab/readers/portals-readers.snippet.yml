@@ -52,3 +52,14 @@
       timeout_ms: 400000
     enabled: false
     notes: "OFF: the public search page ignores the search terms without JS and only shows the newest 10 jobs; EURAXESS stays on the email-alert list"
+  - name: needle.so company boards
+    careers_url: https://jobs.needle.so
+    scan_method: local_parser
+    parser:
+      command: node
+      script: local/needle-jobs.mjs
+      args: ["naxonrobotics", "bayshore"]
+      format: jobs-json-v1
+      timeout_ms: 120000
+    enabled: true
+    notes: "Company boards on needle.so, one public page per board; list the board slugs in args (homelab reader)"
