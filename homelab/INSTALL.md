@@ -134,13 +134,14 @@ a session restart. Keep `--parallel` at 3 and one browser on 4 GB RAM.
 
 ## When the usage limit cuts a night short
 
-If triage or evaluation answers with a usage limit, `run.sh` hands what is still pending
-to `local/nightly/retry-eval.sh` in the background. It runs the catch-up runner again
-every `retry_wait_min` minutes (default 30) until Pending is empty or a pass ends
-without a usage limit, and yields before the next night: no new work from 30 minutes
-before `start`, all workers stopped 10 minutes before it. Its log is
-`data/nightly/retry-eval-<date>.log`; while it runs, that night's `eval` step leaves the
-new finds to it.
+The nightly stops: no retries at night, so the limit is not used up again by morning.
+What is left stays in Pending, and the next night (or a run by hand) takes it. To work
+it off in the day, start `local/nightly/retry-eval.sh` (for example with
+`systemd-run --user --unit=co-eval-retry "$PWD/local/nightly/retry-eval.sh"`): it runs the
+catch-up runner, tries again every `retry_wait_min` minutes (default 30) after a usage
+limit, and stops before the next night: no new work from 30 minutes before `start`.
+Its log is `data/nightly/retry-eval-<date>.log`; while it runs, that night's `eval` step
+leaves the new finds to it.
 
 ## Keyword audit
 
