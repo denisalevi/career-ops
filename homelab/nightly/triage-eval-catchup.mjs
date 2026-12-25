@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, rea
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
+import { trackerIndex, inTracker, triesStore } from './tracker-index.mjs';
 import { alwaysKeepMatcher, LOCATION_REASON } from './always-keep.mjs';
 import { CFG } from './cfg.mjs';
 
@@ -166,6 +167,17 @@ for (const p of pending) {
   if (groupOf(p) === 'skip') { resolved.set(p.id, `- [x] #-- | ${p.url} | skipped (nightly triage ${today}: ${triage.get(p.id).reason})`); discard(p, `nightly triage skip: ${triage.get(p.id).reason}`); }
 }
 
+// Already in the tracker (same posting URL, or same company + role): processed, not sent
+// to Sonnet again (the merge would only update or skip that row).
+const MAX_TRIES = 2; // tries without a tracker addition before a role is given up
+let tIdx = trackerIndex(ROOT); let already = 0;
+for (let i = toEval.length - 1; i >= 0; i--) {
+  const p = toEval[i]; const row = inTracker(tIdx, p); if (!row) continue;
+  resolved.set(p.id, `- [x] #${row.n} | ${p.url} | ${p.company} | ${p.role} | ${row.status} | already in tracker (catch-up ${today})`);
+  toEval.splice(i, 1); already++;
+}
+if (already) log(`already in the tracker: ${already}, not evaluated again; to evaluate now ${toEval.length}`);
+
 // ---------- 3. fetch JDs + posting guard (per group, in the lanes below) ----------
 // 4 GB machine: at most one headless browser at a time (an OOM kill ended the first try).
 let browserQ = Promise.resolve();
@@ -224,6 +236,10 @@ function worker(jobs, k) {
     p.on('close', (code) => {
       clearTimeout(t); children.delete(p); writeFileSync(out, buf);
       if (LIMIT_RE.test(buf.slice(-2000))) { limitHit = true; log(`worker ${k}: usage limit seen, no new groups`); }
+      // the worker's result line per job (id = batch id): status, error, question
+      for (const l of buf.split('\n')) { const mm = l.match(/^\s*(\{.*"id"\s*:.*\})\s*$/); if (!mm) continue; try { const r = JSON.parse(mm[1]); const j = jobs.find((x) => x.bid === r.id); if (j) j.result = r; } catch {} }
+      // cut short by the limit or the hard stop: not a real try for these jobs
+      if (LIMIT_RE.test(buf.slice(-2000)) || Date.now() >= HARD - 5000) jobs.forEach((j) => { j.cutShort = true; });
       log(`worker ${k} done (code ${code}, ${jobs.length} jobs)`); res();
     });
   });
@@ -262,13 +278,35 @@ for (const l of readFileSync(join(ROOT, 'data/applications.md'), 'utf8').split('
   const c = l.split('|').map((s) => s.trim());
   if (c.length > 9 && /^\d+$/.test(c[1])) status.set(c[1].replace(/^0+/, ''), c[5]);
 }
-let ok = 0, failedOrLeft = 0;
+tIdx = trackerIndex(ROOT); const tries = triesStore(ROOT);
+let ok = 0, failedOrLeft = 0, gaveUp = 0;
 for (const p of ready) {
   const n = p.num.replace(/^0+/, '');
-  const merged = existsSync(join(ROOT, 'batch/tracker-additions/merged', `${p.bid}.tsv`));
-  if (merged && status.has(n)) { ok++; resolved.set(p.id, `- [x] #${n} | ${p.url} | ${p.company} | ${p.role} | ${status.get(n)} | PDF ❌`); }
-  else failedOrLeft++; // stays in Pending: not lost
+  // The merge handled the evaluation (a new row, an update of an existing row, or a skip
+  // as a duplicate): its TSV is in merged/, and the role is done.
+  if (existsSync(join(ROOT, 'batch/tracker-additions/merged', `${p.bid}.tsv`))) {
+    const row = tIdx.byReport.get(n) || inTracker(tIdx, p);
+    ok++; tries.clear(p.url);
+    resolved.set(p.id, `- [x] #${row?.n ?? '--'} | ${p.url} | ${p.company} | ${p.role} | ${row?.status || 'merged'} | PDF ❌`);
+    continue;
+  }
+  failedOrLeft++; // stays in Pending, unless this was its last try
+  // The worker needs an answer only the candidate can give (e.g. which agency placed it):
+  // another try gives the same question, so it leaves Pending with the question.
+  if (p.result?.status === 'needs_confirmation') {
+    const q = String(p.result.question || p.result.error || p.result.reason || '').replace(/[|\n]/g, ' ').slice(0, 200);
+    resolved.set(p.id, `- [x] #-- | ${p.url} | ${p.company} | ${p.role} | needs your confirmation: ${q} (catch-up ${today})`);
+    discard(p, `needs confirmation: ${q}`); tries.clear(p.url); continue;
+  }
+  if (p.notStarted || p.cutShort) continue;
+  if (tries.bump(p.url) >= MAX_TRIES) {
+    gaveUp++; tries.clear(p.url);
+    resolved.set(p.id, `- [x] #-- | ${p.url} | ${p.company} | ${p.role} | failed: no report after ${MAX_TRIES} tries (catch-up ${today})`);
+    discard(p, `evaluation failed: no tracker addition after ${MAX_TRIES} tries`);
+  }
 }
+tries.save();
+if (gaveUp) log(`gave up on ${gaveUp} role(s) after ${MAX_TRIES} tries without a report (see data/discard.log)`);
 // rewrite pipeline.md: drop resolved pending lines, add processed lines (re-read: a scan may have added lines)
 {
   const byLine = new Map(pending.map((p) => [p.line, p.id]));
