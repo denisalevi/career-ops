@@ -298,9 +298,11 @@ for (const p of ready) {
     continue;
   }
   failedOrLeft++; // stays in Pending, unless this was its last try
-  // The worker needs an answer only the candidate can give (e.g. which agency placed it):
-  // another try gives the same question, so it leaves Pending with the question.
-  if (p.result?.status === 'needs_confirmation') {
+  // The worker needs an answer only the candidate can give (a blacklist hit): another try
+  // gives the same question, so it leaves Pending with the question. An agency question is
+  // never a reason to leave a role unevaluated: it stays Pending for the next try, whose
+  // worker rules say to evaluate it with the [AGENCY, client unnamed] flag.
+  if (p.result?.status === 'needs_confirmation' && p.result.reason !== 'agency_confirmation') {
     const q = String(p.result.question || p.result.error || p.result.reason || '').replace(/[|\n]/g, ' ').slice(0, 200);
     resolved.set(p.id, `- [x] #-- | ${p.url} | ${p.company} | ${p.role} | needs your confirmation: ${q} (catch-up ${today})`);
     discard(p, `needs confirmation: ${q}`); tries.clear(p.url); continue;

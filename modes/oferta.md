@@ -74,9 +74,9 @@ A hit needs a hard rule and a JD sentence that states the fact breaking it. An i
 2. An explicit yes, or a rerun whose request says "evaluate anyway", runs the full A-H evaluation as normal. Note the override in the report. Its tracker addition carries the same URL, so it updates the SKIP row. Anything else ends here.
 3. No hit, or no hard rules → proceed.
 
-## Agency confirmation gate (#1596, #4359)
+## Agency confirmation gate (#1596, #4359): evaluate and flag, never hold (homelab rule)
 
-Before Block A or any tracker, report, or CV write, if the JD suggests an agency/recruiter intermediary ("our client", agency domain, no employer named), ask which agency this posting came through and wait for an explicit answer. Follow `modes/_shared.md` → **Agency confirmation handoff**: a delegated/headless worker returns `needs_confirmation` with the posting identity, evidence, and question, then stops without artifacts. The parent asks and resumes only with the user's explicit answer for this posting. Never write `Company: ?` / Via first and seek confirmation afterward. After confirmation, retain `?` for an unknown employer and the confirmed agency in Via.
+If the JD suggests an agency/recruiter intermediary ("our client", agency domain, no employer named), evaluate it without asking first; follow `modes/_shared.md` → **Agency confirmation handoff**. Company is `?` (end employer undisclosed), the agency is named only as the ad states it ("as stated in the ad, not confirmed"), the tracker notes start with `[AGENCY, client unnamed]`, and Via stays empty until the user confirms the agency for this posting. Never guess or research the end employer. Ask the agency question before a CV, cover letter or application draft for it.
 
 ## GitHub evidence freshness
 
@@ -866,8 +866,8 @@ If this company+role is already in the tracker, never hand-write a second row. T
 The TSV carries:
 - Number: the report's number (next sequential). The merge keeps it as the tracker `#` unless that number is already taken, in which case it assigns the next free one and prints it (`➕ Add #N`)
 - Current date
-- Company — the END employer. If the JD is agency-mediated ("our client", agency domain, no employer named), ASK the user which agency it came through, use `?` as Company, and put a distinguishing descriptor in Notes (e.g. `fintech, Leeds`). Never write "Confidential" — the `?` marker is locale-invariant and can't collide with a real firm.
-- Via — the agency/recruiter firm the user confirmed; leave it out for a direct application. In the TSV it is a `via` column (see the TSV format spec). The merge can only store it in a tracker that has a Via column: when the user confirmed an agency and the tracker has none, run `node merge-tracker.mjs --migrate-via` first, otherwise the merge warns and drops the value.
+- Company — the END employer. If the JD is agency-mediated ("our client", agency domain, no employer named), use `?` as Company (see **Agency confirmation gate**), and put a distinguishing descriptor in Notes (e.g. `fintech, Leeds`). Never write "Confidential" — the `?` marker is locale-invariant and can't collide with a real firm.
+- Via — the agency/recruiter firm the user confirmed; leave it out for a direct application and for an agency named only in the ad. In the TSV it is a `via` column (see the TSV format spec). The merge can only store it in a tracker that has a Via column: when the user confirmed an agency and the tracker has none, run `node merge-tracker.mjs --migrate-via` first, otherwise the merge warns and drops the value.
 - Role
 - Score: copy the already-decided 1–5 Global Score from the report header and Machine Summary `score`. Apply the user's scoring rules from `modes/_profile.md` and `modes/_custom.md` when deciding that score, not again while writing the tracker. A–H are report sections, not scores to average.
 - Status: `Evaluated`

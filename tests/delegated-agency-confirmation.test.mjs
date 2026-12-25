@@ -215,17 +215,20 @@ schedule
       assert.doesNotMatch(output, /DISPATCHED/);
     });
   }
-  check('all worker entrypoints require the confirmation handoff before artifact steps', () => {
+  // Homelab rule: an agency or unnamed-client posting is evaluated and flagged, never held;
+  // the agency question waits for Via and for a CV or application draft.
+  check('all worker entrypoints evaluate agency postings with the flag, before artifact steps', () => {
     for (const [path, later] of [
       ['modes/auto-pipeline.md', '## Step 2 — Save Report'],
       ['modes/oferta.md', '## Block A'],
       ['batch/batch-prompt.md', '### Step 2 — Evaluate'],
     ]) {
       const source = read(path);
-      const gate = source.indexOf('needs_confirmation');
-      assert(gate >= 0 && gate < source.indexOf(later), path);
-      assert.match(source.slice(0, source.indexOf(later)), /explicit answer/);
-      assert.match(source.slice(0, source.indexOf(later)), /tracker.*report.*CV/);
+      const before = source.slice(0, source.indexOf(later));
+      assert.match(before, /\[AGENCY, client unnamed\]/, path);
+      assert.match(before, /`\?`/, `${path}: end employer recorded as ?`);
+      assert.match(before, /[Nn]ever guess/, `${path}: no guessed employer`);
+      assert.match(before, /Via[^\n]*(?:empty|until the user confirms|explicit answer)/, `${path}: Via waits for the user`);
     }
   });
   check('parent modes retain pending items and require an explicit answer', () => {

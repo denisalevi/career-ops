@@ -82,7 +82,7 @@ test('the system prompt drops the tool instructions and says there are no tools 
     for (const [name, text] of Object.entries(TOOL_INSTRUCTIONS)) assert.ok(!prompt.includes(text), `the prompt still has ${name}`);
     assert.match(prompt, /needs_confirmation/, 'other mode text was dropped with the tool sections');
     assert.match(prompt, /## Block A — Role Summary/, 'oferta.md lost the section after the liveness gate');
-    assert.match(prompt, /\*\*RULE: Agency confirmation must happen before any tracker, report, or CV write\.\*\*/, '_shared.md lost the agency rule after the Subagent section');
+    assert.match(prompt, /\*\*RULE: An agency or unnamed-client posting is evaluated, flagged, and never attributed to a guessed employer or agency\.\*\*/, '_shared.md lost the agency rule after the Subagent section');
     for (const kept of ['3. Cite exact lines from CV when matching', '## Step 0 — Archetype Detection', '### Edge case handling:', '## Machine Summary']) {
       assert.ok(prompt.includes(kept), `the prompt lost "${kept}"`);
     }

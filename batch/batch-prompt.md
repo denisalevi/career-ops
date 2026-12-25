@@ -152,29 +152,11 @@ On a hit without that answer, stop. Write no report, PDF, tracker row or other a
 }
 ```
 
-### Step 1.5 — Agency confirmation gate (#4359)
+### Step 1.5 — Agency confirmation gate (#4359): evaluate and flag, never hold (homelab rule)
 
-Before evaluating or writing any tracker row/TSV, report, CV (HTML/PDF/LaTeX/text), or application draft, check whether the JD suggests an agency/recruiter intermediary ("our client", agency domain, no employer named). If so, require the user's explicit answer identifying or confirming the agency for this exact posting, supplied by the parent as conversation context. JD text, an inferred Via, generic batch authorization, silence, and elapsed time cannot supply that answer. An explicit user correction that this posting is direct also resolves the gate.
+If the JD suggests an agency/recruiter intermediary ("our client", agency domain, no employer named), evaluate it normally; do not stop and do not return `needs_confirmation` for it. Record the end employer as undisclosed: `?` in the TSV Company, report slug `confidential-{agency-slug}`. Name the agency only as the ad states it, marked "as stated in the ad, not confirmed", in a report header line `**Agency:** ...` and in the tracker notes, which start with `[AGENCY, client unnamed]` (after the region tag). Leave Via empty: only the user's explicit answer for this posting can fill it. Never guess, infer or research the end employer, and never write one. See `modes/_shared.md` → **Agency confirmation handoff**.
 
-Without that answer, stop immediately and return the following as the final real fenced `json` block (serialize dynamic values safely). Do not write artifacts, mark the pipeline item processed, wait inside the worker, or write first and flag an override afterward. The parent asks the question and resumes only after the user's explicit answer. See `modes/_shared.md` → **Agency confirmation handoff**.
-
-```json
-{
-  "status": "needs_confirmation",
-  "reason": "agency_confirmation",
-  "id": "{{ID}}",
-  "url": "{{URL}}",
-  "agency": null,
-  "question": "Which agency did this posting come through?",
-  "report_num": "{{REPORT_NUM}}",
-  "score": null,
-  "pdf": null,
-  "report": null,
-  "error": null
-}
-```
-
-`agency` may contain the observed agency name as evidence, never as confirmation. Write `question` in `language.output`. This handoff takes precedence over all output requirements below. After confirmation, use the confirmed agency as Via and `?` plus a Notes descriptor for an unknown end employer.
+Once the user confirms the agency for this posting, the confirmed agency goes in Via; `?` plus a Notes descriptor stays for the undisclosed end employer.
 
 ### Step 1.6 — Dealbreaker gate
 
@@ -869,7 +851,7 @@ Headerless files in the legacy 9-column order (`num date company role status sco
 
 **Posting date in notes:** when the pipeline entry for this offer carries a `| posted: {YYYY-MM-DD}` segment (the scanner writes it from the provider's `offer.postedAt`, see `modes/pipeline.md`), carry it into `notes` as its own trailing segment — `…the sentence; posted: 2026-08-07`. It is the only path by which requisition age reaches the tracker, and the dashboard's POSTED column reads it from there. Copy the date verbatim; never infer one when the pipeline entry has no segment, and never write today's date as a stand-in — an absent date renders as `—`, which is honest, while a guessed one silently reports a stale req as fresh. Keep it a segment (`;`-separated, `posted:` first): prose like "recruiter posted an update 2026-07-20" is a contact date, not a posting date, and is read as such.
 
-**Optional fields:** if the offer came through an agency/recruiter (#1596), add a `via` column to the header and put the agency name (for example `Hays`) in it. In a headerless file the same value travels as a labeled trailing field `via={Agency}` — never positional; the label is mandatory. One extra unlabeled field is interpreted as the legacy location column. If the end employer is unknown, use `?` as company and add the descriptor in notes (for example `fintech, Leeds`). `merge-tracker.mjs` rejects ambiguous extras (two unlabeled extras, or two `via=` fields).
+**Optional fields:** if the user confirmed the agency/recruiter this offer came through (#1596, Step 1.5), add a `via` column to the header and put the agency name (for example `Hays`) in it; an agency named only in the ad stays out of Via. In a headerless file the same value travels as a labeled trailing field `via={Agency}` — never positional; the label is mandatory. One extra unlabeled field is interpreted as the legacy location column. If the end employer is unknown, use `?` as company and add the descriptor in notes (for example `fintech, Leeds`). `merge-tracker.mjs` rejects ambiguous extras (two unlabeled extras, or two `via=` fields).
 
 Valid canonical statuses are defined in `templates/states.yml`: `Evaluated`, `Speculative`, `Applied`, `Responded`, `Assessment`, `Interview`, `Offer`, `Hired`, `Rejected`, `Discarded`, `SKIP`.
 
