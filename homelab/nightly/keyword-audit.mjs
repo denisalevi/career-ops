@@ -4,12 +4,12 @@
 // and unique split by this install's location_filter: workable / not workable / no location.
 // Usage: node local/nightly/keyword-audit.mjs [--json] [--since YYYY-MM-DD]
 import fs from 'fs';
-import * as yaml from 'js-yaml';
+import { loadYaml } from '../../lib/yaml-document.mjs';
 import { matchedTitleKeywords, buildLocationFilter } from '../../scan.mjs';
 const root = new URL('../../', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const since = args.includes('--since') ? args[args.indexOf('--since') + 1] : null;
-const portals = yaml.load(fs.readFileSync(root + 'portals.yml', 'utf8'));
+const portals = loadYaml(fs.readFileSync(root + 'portals.yml', 'utf8'));
 const tf = portals.title_filter; const kws = tf.positive;
 const locOk = buildLocationFilter(portals.location_filter);
 const lines = fs.readFileSync(root + 'data/scan-history.tsv', 'utf8').split('\n');

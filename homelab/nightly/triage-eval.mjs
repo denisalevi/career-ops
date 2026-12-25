@@ -6,7 +6,8 @@
 // Usage: node local/nightly/triage-eval.mjs [--dry-run] [--limit N]
 //   --dry-run  triage only; print what would be evaluated, change nothing else
 //   --limit N  evaluate at most N postings (testing)
-import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync, renameSync } from 'node:fs';
+import { renameSyncWithRetry } from '../../lib/rename-retry.mjs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
@@ -255,7 +256,7 @@ for (const p of ready) {
   }
   const i = outL.findIndex((l) => /^## (Processed|Procesadas)/.test(l));
   if (i >= 0) outL.splice(i + 1, 0, ...proc); else outL.push('', '## Processed', ...proc);
-  writeFileSync(PIPE + '.tmp', outL.join('\n')); renameSync(PIPE + '.tmp', PIPE);
+  writeFileSync(PIPE + '.tmp', outL.join('\n')); renameSyncWithRetry(PIPE + '.tmp', PIPE);
 }
 
 // ---------- 7. cleanup ----------

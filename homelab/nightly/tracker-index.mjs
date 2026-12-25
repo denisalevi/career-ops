@@ -1,7 +1,8 @@
 // What the tracker already holds, for the nightly runners: rows by report number, by
 // posting URL (from each report's **URL:** line; the tracker has no URL column) and by
 // company + role. Also the per-URL count of evaluation tries that produced nothing.
-import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from 'node:fs';
+import { renameSyncWithRetry } from '../../lib/rename-retry.mjs';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const normKey = (company, role) => `${company} | ${role}`.normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -106,6 +107,6 @@ export function triesStore(root) {
   return {
     bump: (url) => (t[normUrl(url)] = (t[normUrl(url)] || 0) + 1),
     clear: (url) => { delete t[normUrl(url)]; },
-    save: () => { writeFileSync(f + '.tmp', JSON.stringify(t, null, 1)); renameSync(f + '.tmp', f); },
+    save: () => { writeFileSync(f + '.tmp', JSON.stringify(t, null, 1)); renameSyncWithRetry(f + '.tmp', f); },
   };
 }

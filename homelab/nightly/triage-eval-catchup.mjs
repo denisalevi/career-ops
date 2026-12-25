@@ -9,7 +9,9 @@
 // after --stop-new HH:MM, every worker killed at --hard HH:MM; a usage-limit answer stops new
 // groups; jobs not evaluated (not started, killed, failed) STAY in Pending, never marked failed.
 // Usage: node local/nightly/triage-eval-catchup.mjs --stop-new 11:50 --hard 11:59 [--parallel 6]
-import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync, renameSync } from 'node:fs';
+import { renameSyncWithRetry } from '../../lib/rename-retry.mjs';
+import { loadYaml } from '../../lib/yaml-document.mjs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
@@ -152,8 +154,7 @@ writeFileSync(join(RUN, 'shortlist.md'), sl.join('\n'));
 if (!DRY) writeFileSync(join(ROOT, 'data/shortlist.md'), sl.join('\n'));
 
 const { buildLocationFilter } = await import(join(ROOT, 'scan.mjs'));
-const yaml = await import('js-yaml');
-const locOk = buildLocationFilter(yaml.load(readFileSync(join(ROOT, 'portals.yml'), 'utf8')).location_filter);
+const locOk = buildLocationFilter(loadYaml(readFileSync(join(ROOT, 'portals.yml'), 'utf8')).location_filter);
 const locRank = (p) => (p.location && !/^posted:/.test(p.location) && locOk(p.location, p.url, p.role) ? 0 : 1);
 const idx = new Map(pending.map((p, i) => [p.id, i]));
 const toEval = pending.filter((p) => ['worth', 'maybe'].includes(groupOf(p)))
@@ -343,7 +344,7 @@ if (gaveUp) log(`gave up on ${gaveUp} role(s) after ${MAX_TRIES} tries without a
   }
   const i = outL.findIndex((l) => /^## (Processed|Procesadas)/.test(l));
   if (i >= 0) outL.splice(i + 1, 0, ...proc); else outL.push('', '## Processed', ...proc);
-  writeFileSync(PIPE + '.tmp', outL.join('\n')); renameSync(PIPE + '.tmp', PIPE);
+  writeFileSync(PIPE + '.tmp', outL.join('\n')); renameSyncWithRetry(PIPE + '.tmp', PIPE);
 }
 
 // ---------- 7. cleanup ----------

@@ -7,6 +7,7 @@
 //        node make-map-variant.mjs <root> --list     print the block letters, e.g. "A B C"
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as yaml from 'js-yaml';
+import { loadYaml } from '../../lib/yaml-document.mjs';
 import { isMainModule } from '../../lib/is-main-module.mjs';
 export const BLOCK = 24;
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -23,7 +24,7 @@ if (isMainModule(import.meta.url) && (process.argv.includes('--help') || process
 }
 if (isMainModule(import.meta.url)) {
   const [root, v] = process.argv.slice(2);
-  const d = yaml.load(readFileSync(`${root}/portals.yml`, 'utf8'));
+  const d = loadYaml(readFileSync(`${root}/portals.yml`, 'utf8'));
   const pos = d.title_filter?.positive || [];
   if (v === '--list') { console.log(LETTERS.slice(0, blockCount(pos.length)).split('').join(' ')); process.exit(0); }
   if (pos.length > BLOCK * LETTERS.length) console.error(`warning: ${pos.length} keywords; only the first ${BLOCK * LETTERS.length} reach the Map`);

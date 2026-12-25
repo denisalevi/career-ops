@@ -23,15 +23,16 @@
 //     Gates "- [ ] url | company | role" lines of a parked queue file: fetches
 //     each JD (fetch-jd, then one browser read), runs the gate, and with --apply
 //     moves dropped lines to <file>.gated.md and logs them in data/discard.log.
+import { renameSyncWithRetry } from '../../lib/rename-retry.mjs';
 import { execFile, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdtempSync, appendFileSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { classifyLiveness, jobIdToken } from '../../liveness-core.mjs';
 import { buildLocationFilter, DATA_ROOT } from '../../scan.mjs';
 import { ldJsonBlocks } from '../../lib/jd-parse.mjs';
 import { validateUrlSecurity } from '../../liveness-browser.mjs';
-import * as yaml from 'js-yaml';
+import { loadYaml } from '../../lib/yaml-document.mjs';
 import { alwaysKeepMatcher } from './always-keep.mjs';
 import { isMainModule } from '../../lib/is-main-module.mjs';
 
@@ -222,7 +223,7 @@ let locFilter = null;
 function machineLocationFilter() {
   if (locFilter) return locFilter;
   let cfg = {};
-  try { cfg = yaml.load(readFileSync(join(DATA_ROOT, 'portals.yml'), 'utf8')) || {}; } catch {}
+  try { cfg = loadYaml(readFileSync(join(DATA_ROOT, 'portals.yml'), 'utf8')) || {}; } catch {}
   locFilter = cfg.location_filter ? buildLocationFilter(cfg.location_filter) : () => true;
   return locFilter;
 }
@@ -409,7 +410,7 @@ if (isMain) {
       const drop = new Set(dropped.map((p) => p.line));
       writeFileSync(qf + '.tmp', lines.filter((l) => !drop.has(l)).join('\n'));
       appendFileSync(qf.replace(/\.md$/, '') + '.gated.md', dropped.map((p) => `${p.line}\t<!-- ${why.get(p.id) || ''} -->`).join('\n') + '\n');
-      renameSync(qf + '.tmp', qf);
+      renameSyncWithRetry(qf + '.tmp', qf);
     }
   } else {
     console.error('usage: node closed-gate.mjs --labelled results.json --jd-dir <dir> [--live <check-liveness output>] [--no-haiku] [--out rows.jsonl]');
