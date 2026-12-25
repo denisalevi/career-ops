@@ -1,16 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { simpleParser } from "mailparser";
-import { extractJobs, addressedTo, stripTracking, isPostingUrl, listTitle, classify, isListAdmin } from "../extract.mjs";
+import { existsSync } from "node:fs";
+import { extractJobs, addressedTo, stripTracking, isPostingUrl, listTitle, classify, isListAdmin } from "../homelab/mail/extract.mjs";
+
+// mailparser lives in homelab/mail's own node_modules (npm install there); without it
+// only the fixture-file tests are skipped, the pure extraction tests still run.
+const MP = new URL("../homelab/mail/node_modules/mailparser/index.js", import.meta.url);
+const simpleParser = existsSync(MP) ? (await import(MP)).simpleParser : null;
+const NO_MP = simpleParser ? false : "homelab/mail has no node_modules/mailparser (run npm install in homelab/mail)";
 
 const load = async (f) => {
-  const p = await simpleParser(readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
+  const p = await simpleParser(readFileSync(new URL(`../homelab/mail/test/fixtures/${f}`, import.meta.url)));
   const headers = {}; for (const [k, v] of p.headers) headers[k] = typeof v === "string" ? v : v?.text || "";
   return { from: p.from?.text || "", to: p.to?.text || "", subject: p.subject || "", html: p.html || "", text: p.text || "", headers };
 };
 
-test("EURAXESS alert: posting links with titles; unsubscribe/login dropped; text in the mail is not obeyed", async () => {
+test("EURAXESS alert: posting links with titles; unsubscribe/login dropped; text in the mail is not obeyed", { skip: NO_MP }, async () => {
   const m = await load("euraxess.eml");
   const r = extractJobs(m);
   assert.equal(r.source, "EURAXESS");
@@ -22,7 +28,7 @@ test("EURAXESS alert: posting links with titles; unsubscribe/login dropped; text
   assert.equal(stripTracking(r.items[1].url), "https://euraxess.ec.europa.eu/jobs/312399");
 });
 
-test("mailing-list post: the mail is the ad, list footer links ignored", async () => {
+test("mailing-list post: the mail is the ad, list footer links ignored", { skip: NO_MP }, async () => {
   const m = await load("compneuro.eml");
   assert.equal(classify(m).kind, "list");
   const r = extractJobs(m);
@@ -46,7 +52,7 @@ test("FINN plain-text alert", () => {
   assert.equal(r.items[0].title, "Forsker innen maskinlæring - SINTEF");
 });
 
-test("one mailbox, several machines: plus-tag or address filter", async () => {
+test("one mailbox, several machines: plus-tag or address filter", { skip: NO_MP }, async () => {
   const m = await load("euraxess.eml");
   assert.equal(addressedTo(m, ""), true);
   assert.equal(addressedTo(m, "+lab1"), true);
@@ -72,7 +78,7 @@ test("shared mailbox with aliases (no plus addressing): MAIL_ONLY_TO list and MA
   assert.equal(addressedTo(main, "alerts-annie@example.de"), false, "full address must match exactly, not as a substring");
 });
 
-test("list administration (welcome, confirm, reminders) is never queued as a job", async () => {
+test("list administration (welcome, confirm, reminders) is never queued as a job", { skip: NO_MP }, async () => {
   const m = await load("connectionists-welcome.eml");
   assert.equal(classify(m).kind, "list"); // it does come from the list ...
   assert.ok(isListAdmin(m));

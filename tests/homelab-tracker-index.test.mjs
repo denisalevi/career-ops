@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { trackerIndex, inTracker, triesStore, normKey } from '../tracker-index.mjs';
+import { trackerIndex, inTracker, triesStore, normKey } from '../homelab/nightly/tracker-index.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'ti-'));
 mkdirSync(join(root, 'data/nightly'), { recursive: true }); mkdirSync(join(root, 'reports'));
@@ -35,7 +35,7 @@ test('tries without a tracker addition are counted per URL and kept between runs
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'data/nightly/eval-tries.json'), 'utf8')), {});
 });
 
-import { samePosting, sameEmployer, canonUrl, titleKey, repeatsWithin } from '../tracker-index.mjs';
+import { samePosting, sameEmployer, canonUrl, titleKey, repeatsWithin } from '../homelab/nightly/tracker-index.mjs';
 
 test('one posting through two sources: language pages, another employer name, gender tags', () => {
   // Hereon: German and English page of one vacancy, employer named with and without the town

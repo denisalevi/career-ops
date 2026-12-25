@@ -1,7 +1,7 @@
-// node --test homelab/nightly/test/
+// node --test tests/homelab-*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLiveness, decide, textSignals, titleCoverage, crawlerHint, closureSnippet, gate } from '../closed-gate.mjs';
+import { parseLiveness, decide, textSignals, titleCoverage, crawlerHint, closureSnippet, gate } from '../homelab/nightly/closed-gate.mjs';
 
 const JD = 'We are hiring a Machine Learning Engineer to join our platform team. ' + 'You will build and ship models, own evaluation, and work with product. '.repeat(40);
 
@@ -63,7 +63,7 @@ test('without a model answer an unsure role stays open', async () => {
 });
 
 // ---------- location check ----------
-import { clearlyOutsideEurope, locationVerdict, headLocationVerdict, ldLocations } from '../closed-gate.mjs';
+import { clearlyOutsideEurope, locationVerdict, headLocationVerdict, ldLocations } from '../homelab/nightly/closed-gate.mjs';
 // A filter like a European location_filter: passes European places and bare remote.
 const euFilter = (l) => /berlin|germany|london|united kingdom|france|paris|netherlands|norway|oslo|lisbon|portugal|europe|emea|^remote$/i.test(String(l)) && !/united states|usa|canada|india/i.test(String(l));
 
@@ -109,7 +109,7 @@ test('works with a block-list filter as well as an allow list', () => {
 });
 
 // ---------- always keep ----------
-import { alwaysKeepMatcher, LOCATION_REASON } from '../always-keep.mjs';
+import { alwaysKeepMatcher, LOCATION_REASON } from '../homelab/nightly/always-keep.mjs';
 test('always_keep: Marion Island kept with the list, dropped without', () => {
   const keep = alwaysKeepMatcher(['Antarctic', 'Marion Island', 'Überwinterung', 'overwinter']);
   const none = alwaysKeepMatcher([]);

@@ -111,7 +111,7 @@ Set up:
 3. Test: `node homelab/mail/mail-alerts.mjs --dry-run` (reads and reports, changes
    nothing, leaves mails unseen). Manual run: `sh local/nightly/run.sh mail`.
 
-Tests: `cd homelab/mail && node --test test/extract.test.mjs`.
+Tests: `node --test tests/homelab-*.test.mjs` from the repository root (the mail fixture tests need `npm install` in homelab/mail first).
 
 ## Updating
 

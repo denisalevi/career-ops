@@ -11,6 +11,7 @@ import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
 import { teaserInfo, employerHints, teaserLineSuffix, TEASER_RULE } from './teaser.mjs';
+const JD_FALLBACKS = new URL('./jd-fallbacks.mjs', import.meta.url).pathname;
 import { trackerIndex, inTracker, repeatsWithin } from './tracker-index.mjs';
 import { alwaysKeepMatcher, LOCATION_REASON } from './always-keep.mjs';
 import { CFG } from './cfg.mjs';
@@ -147,6 +148,14 @@ async function fetchOne(p, n) {
   if (!text) {
     const b = await run('node', ['browser-extract.mjs', p.url, '--mode', 'jd', '--max-chars', '30000', '--timeout', '25000'], { timeout: 60_000 });
     try { const j = JSON.parse(b.stdout); if (words(j.text || '') >= 150) text = `${j.title || ''}\n\n${j.text}`; else seen = j.text || j.body_text || seen; } catch {}
+  }
+  // Last resort for career sites that read as a landing page or a shell: Phenom country path,
+  // Oracle HCM REST, candidateui shadow DOM; HTTP 410 = closed (jd-fallbacks.mjs).
+  if (!text) {
+    const fbr = await (run('node', [JD_FALLBACKS, p.url], { timeout: 120_000 }));
+    let fb = {}; try { fb = JSON.parse(fbr.stdout); } catch {}
+    if (fb.closed) { resolved.set(p.id, `- [x] ~~${p.url} | ${p.company} | ${p.role}~~ — posting expired (nightly ${today}: ${fb.evidence})`); return; }
+    if (words(fb.text || '') >= 150) text = `${fb.url && fb.url !== p.url ? `[Read from ${fb.url} (${fb.method})]\n\n` : ''}${fb.text}`;
   }
   // A teaser board (text only shows a teaser without an account): the worker looks for the employer's own posting first.
   const tz = teaserInfo(p.url, text || seen);

@@ -1,7 +1,7 @@
-// node --test homelab/nightly/test/
+// node --test tests/homelab-*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { teaserBoard, teaserInfo, employerHints, teaserLineSuffix, TEASER_RULE } from '../teaser.mjs';
+import { teaserBoard, teaserInfo, employerHints, teaserLineSuffix, TEASER_RULE } from '../homelab/nightly/teaser.mjs';
 
 const CC = 'https://www.conservation-careers.com/job/data-analyst-2/';
 const FULL = 'Freshwater Habitats Trust is looking for a Data Analyst to manage and analyse ecological datasets. '.repeat(20);
@@ -51,7 +51,7 @@ test('the brief line and rule tell the worker to search the employer first', () 
 test('both runners wire teasers in: detection, gate bypass and brief line', async () => {
   const { readFileSync } = await import('node:fs');
   for (const f of ['triage-eval.mjs', 'triage-eval-catchup.mjs']) {
-    const s = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    const s = readFileSync(new URL(`../homelab/nightly/${f}`, import.meta.url), 'utf8');
     assert.match(s, /from '\.\/teaser\.mjs'/, f);
     assert.match(s, /teaserInfo\(p\.url, text \|\| seen\)/, f);
     assert.match(s, /filter\(\(p\) => !p\.teaser\)/, f);
