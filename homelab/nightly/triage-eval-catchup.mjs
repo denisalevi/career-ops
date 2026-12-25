@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, rea
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
-import { trackerIndex, inTracker, triesStore } from './tracker-index.mjs';
+import { trackerIndex, inTracker, triesStore, repeatsWithin } from './tracker-index.mjs';
 import { alwaysKeepMatcher, LOCATION_REASON } from './always-keep.mjs';
 import { CFG } from './cfg.mjs';
 
@@ -176,7 +176,14 @@ for (let i = toEval.length - 1; i >= 0; i--) {
   resolved.set(p.id, `- [x] #${row.n} | ${p.url} | ${p.company} | ${p.role} | ${row.status} | already in tracker (catch-up ${today})`);
   toEval.splice(i, 1); already++;
 }
-if (already) log(`already in the tracker: ${already}, not evaluated again; to evaluate now ${toEval.length}`);
+// The same posting reached through two sources in this queue: evaluate the first only.
+const reps = repeatsWithin(toEval);
+for (let i = toEval.length - 1; i >= 0; i--) {
+  const p = toEval[i]; const first = reps.get(p.id); if (!first) continue;
+  resolved.set(p.id, `- [x] #-- | ${p.url} | ${p.company} | ${p.role} | same posting as ${first.url} (${first.company}), evaluated there (catch-up ${today})`);
+  discard(p, `same posting as ${first.url}`); toEval.splice(i, 1); already++;
+}
+if (already) log(`already in the tracker or twice in the queue: ${already}, not evaluated again; to evaluate now ${toEval.length}`);
 
 // ---------- 3. fetch JDs + posting guard (per group, in the lanes below) ----------
 // 4 GB machine: at most one headless browser at a time (an OOM kill ended the first try).

@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, rea
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { gateJobs } from './closed-gate.mjs';
+import { trackerIndex, inTracker, repeatsWithin } from './tracker-index.mjs';
 import { alwaysKeepMatcher, LOCATION_REASON } from './always-keep.mjs';
 import { CFG } from './cfg.mjs';
 
@@ -115,6 +116,20 @@ const resolved = new Map(); // id -> processed line
 const discard = (p, why) => appendFileSync(join(ROOT, 'data/discard.log'), `${new Date().toISOString()}\t${p.url}\t${why}\n`);
 for (const p of pending) {
   if (groupOf(p) === 'skip') { resolved.set(p.id, `- [x] #-- | ${p.url} | skipped (nightly triage ${today}: ${triage.get(p.id).reason})`); discard(p, `nightly triage skip: ${triage.get(p.id).reason}`); }
+}
+
+// Already in the tracker (same posting URL, same company + role, or the same posting under
+// another employer name), or twice in tonight's queue: not sent to Sonnet again.
+{
+  const tIdx = trackerIndex(ROOT); const reps = repeatsWithin(toEval); let n = 0;
+  for (let i = toEval.length - 1; i >= 0; i--) {
+    const p = toEval[i]; const row = inTracker(tIdx, p); const first = reps.get(p.id);
+    if (row) resolved.set(p.id, `- [x] #${row.n} | ${p.url} | ${p.company} | ${p.role} | ${row.status} | already in tracker (nightly ${today})`);
+    else if (first) { resolved.set(p.id, `- [x] #-- | ${p.url} | ${p.company} | ${p.role} | same posting as ${first.url} (${first.company}), evaluated there (nightly ${today})`); discard(p, `same posting as ${first.url}`); }
+    else continue;
+    toEval.splice(i, 1); n++;
+  }
+  if (n) log(`already in the tracker or twice in the queue: ${n}, not evaluated again`);
 }
 
 // ---------- 3. fetch JDs + posting guard ----------
