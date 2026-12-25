@@ -33,6 +33,7 @@ import { ldJsonBlocks } from '../../lib/jd-parse.mjs';
 import { validateUrlSecurity } from '../../liveness-browser.mjs';
 import * as yaml from 'js-yaml';
 import { alwaysKeepMatcher } from './always-keep.mjs';
+import { isMainModule } from '../../lib/is-main-module.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -351,7 +352,7 @@ export async function gateJobs(jobs, { jdDir, today, resolved, discard, log = ()
 }
 
 // ---------- CLI ----------
-const isMain = process.argv[1] && new URL(import.meta.url).pathname === process.argv[1];
+const isMain = isMainModule(import.meta.url);
 if (isMain) {
   const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
   const noHaiku = process.argv.includes('--no-haiku');

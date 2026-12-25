@@ -7,6 +7,7 @@
 //        node make-map-variant.mjs <root> --list     print the block letters, e.g. "A B C"
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as yaml from 'js-yaml';
+import { isMainModule } from '../../lib/is-main-module.mjs';
 export const BLOCK = 24;
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const blockCount = (n) => Math.min(Math.max(1, Math.ceil(n / BLOCK)), LETTERS.length);
@@ -16,7 +17,7 @@ export function variantKeywords(pos, v) {
   const start = i * BLOCK;
   return i === n - 1 ? pos.slice(start) : [...pos.slice(start), ...pos.slice(0, start)];
 }
-if (process.argv[1] && process.argv[1].endsWith('make-map-variant.mjs')) {
+if (isMainModule(import.meta.url)) {
   const [root, v] = process.argv.slice(2);
   const d = yaml.load(readFileSync(`${root}/portals.yml`, 'utf8'));
   const pos = d.title_filter?.positive || [];

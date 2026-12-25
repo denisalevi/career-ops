@@ -42,6 +42,11 @@ echo "kit: $(grep -c '^add' "$PLAN") added, $(grep -c '^update' "$PLAN") updated
 chmod +x "$ROOT"/local/nightly/*.sh
 [ -e "$ROOT/local/nightly/nightly.config.json" ] || { cp "$ROOT/local/nightly/nightly.config.example.json" "$ROOT/local/nightly/nightly.config.json"; echo "added    local/nightly/nightly.config.json (edit it)"; }
 [ -e "$ROOT/config/roles-board.json" ] || { cp "$ROOT/config/roles-board.example.json" "$ROOT/config/roles-board.json"; echo "added    config/roles-board.json (edit the categories)"; }
+# Declare the fork's own files to update-system (config/local-paths.txt, git-ignored), so
+# `update-system.mjs apply` leaves them alone and the SYSTEM_PATHS coverage check passes.
+for p in homelab/ config/roles-board.example.json; do
+  grep -qxF "$p" "$ROOT/config/local-paths.txt" 2>/dev/null || { echo "$p" >> "$ROOT/config/local-paths.txt"; echo "declared $p in config/local-paths.txt"; }
+done
 # Job-alert mail reader dependencies (homelab/mail/node_modules, git-ignored)
 if [ ! -d "$ROOT/homelab/mail/node_modules" ] || [ $UPDATE = 1 ]; then
   (cd "$ROOT/homelab/mail" && npm ci --no-audit --no-fund --silent) && echo "deps     homelab/mail (imapflow, mailparser)"

@@ -22,6 +22,7 @@ import { lookup } from "node:dns/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractJobs, isPostingUrl, stripTracking, addressedTo, NEVER } from "./extract.mjs";
+import { localToday } from "../../lib/local-today.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODE = join(HERE, "..", "..");
@@ -129,7 +130,7 @@ try {
     }
     log(`mail "${String(mail.subject).slice(0, 80)}" (${source}): ${items.length} candidate(s)`);
     if (!SHARED) seenUids.push(uid);
-    state.done[mid] = new Date().toISOString().slice(0, 10);
+    state.done[mid] = localToday();
   }
 
   // dedup inside this run
@@ -143,7 +144,7 @@ try {
   let added = 0, addedAds = 0;
   if (!DRY) {
     added = fresh.length ? await scan.appendToPipeline(fresh) : 0;
-    if (added) await scan.appendToScanHistory(fresh, new Date().toISOString().slice(0, 10), "added");
+    if (added) await scan.appendToScanHistory(fresh, localToday(), "added");
     // List ads: the mail text is the JD, saved under jds/ and queued as local:jds/<file>.md.
     if (listAds.length) {
       mkdirSync(join(ROOT, "jds"), { recursive: true });
