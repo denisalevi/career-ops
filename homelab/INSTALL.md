@@ -132,6 +132,16 @@ streams JD fetches per worker group, workable locations first, and leaves unfini
 jobs in Pending. Start it with `systemd-run --user --unit=co-eval ...` so it survives
 a session restart. Keep `--parallel` at 3 and one browser on 4 GB RAM.
 
+## When the usage limit cuts a night short
+
+If triage or evaluation answers with a usage limit, `run.sh` hands what is still pending
+to `local/nightly/retry-eval.sh` in the background. It runs the catch-up runner again
+every `retry_wait_min` minutes (default 30) until Pending is empty or a pass ends
+without a usage limit, and yields before the next night: no new work from 30 minutes
+before `start`, all workers stopped 10 minutes before it. Its log is
+`data/nightly/retry-eval-<date>.log`; while it runs, that night's `eval` step leaves the
+new finds to it.
+
 ## Keyword audit
 
 `node local/nightly/keyword-audit.mjs`: hits and unique hits per keyword, unique split

@@ -16,6 +16,9 @@ import { CFG } from './cfg.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
+// A usage-limit answer from claude -p: no new work this run; run.sh hands the rest to retry-eval.sh.
+const LIMIT_RE = /usage limit|limit reached|rate.?limit|hit your (?:[0-9]+-hour |weekly )?limit|out of extra usage/i;
+let limitHit = false;
 const LIMIT = args.includes('--limit') ? Number(args[args.indexOf('--limit') + 1]) : Infinity;
 const JOBS_PER_WORKER = Number(CFG.jobs_per_worker) || 4;
 const PARALLEL = Number(CFG.workers) || 3;
@@ -75,7 +78,11 @@ Never skip a posting just because it looks too senior, and never skip defence ro
 When in doubt between maybe and skip, choose maybe.
 Write ${rel(outFile)} as plain TSV, one line per input line, no header: ID<TAB>worth|maybe|skip<TAB>short reason (max 15 words). Every ID must appear exactly once. Then reply DONE.`;
   const r = await run('claude', ['-p', prompt, '--model', 'haiku', '--allowedTools', `Read,Edit(${rel(outFile)})`], { timeout: 15 * 60_000 });
-  if (!existsSync(outFile)) { log(`triage chunk ${c / TRIAGE_CHUNK + 1} FAILED (code ${r.code}): ${r.stdout.slice(-300)} ${r.stderr.slice(-300)}`); continue; }
+  if (!existsSync(outFile)) {
+    log(`triage chunk ${c / TRIAGE_CHUNK + 1} FAILED (code ${r.code}): ${r.stdout.slice(-300)} ${r.stderr.slice(-300)}`);
+    if (LIMIT_RE.test(r.stdout.slice(-2000) + r.stderr.slice(-2000))) { limitHit = true; break; }
+    continue;
+  }
   for (const l of readFileSync(outFile, 'utf8').split('\n')) {
     const [id, g, reason] = l.split('\t');
     if (id && /^(worth|maybe|skip)$/.test((g || '').trim())) triage.set(id.trim(), { group: g.trim(), reason: (reason || '').trim() });
@@ -183,10 +190,12 @@ function worker(jobs, k) {
     let buf = '';
     p.stdout.on('data', (d) => { buf += d; }); p.stderr.on('data', (d) => { buf += d; });
     const t = setTimeout(() => { p.kill('SIGTERM'); log(`worker ${k} timed out`); }, WORKER_TIMEOUT_MS);
-    p.on('close', (code) => { clearTimeout(t); writeFileSync(out, buf); log(`worker ${k} done (code ${code}, ${jobs.length} jobs)`); res(); });
+    p.on('close', (code) => { clearTimeout(t); writeFileSync(out, buf); log(`worker ${k} done (code ${code}, ${jobs.length} jobs)`);
+      if (LIMIT_RE.test(buf.slice(-2000))) { limitHit = true; log(`worker ${k}: usage limit seen, no new groups`); }
+      res(); });
   });
 }
-{ let i = 0; await Promise.all(Array.from({ length: PARALLEL }, async () => { while (i < groups.length) { const k = i++; await worker(groups[k], k + 1); } })); }
+{ let i = 0; await Promise.all(Array.from({ length: PARALLEL }, async () => { while (i < groups.length && !limitHit) { const k = i++; await worker(groups[k], k + 1); } })); }
 
 // ---------- 6. merge + resolve pipeline ----------
 const m = await run('node', ['merge-tracker.mjs'], { timeout: 300_000 });
@@ -227,4 +236,4 @@ if (nums.length) {
 }
 const v = await run('node', ['verify-pipeline.mjs'], { timeout: 300_000 });
 log('verify: ' + (v.stdout.match(/Pipeline Health:[^\n]*/) || ['?'])[0]);
-log(`done: triaged ${pending.length - counts.untriaged}, evaluated ${ok} of ${toEval.length} (worth ${counts.worth}, maybe ${counts.maybe}), skipped ${counts.skip}`);
+log(`done: triaged ${pending.length - counts.untriaged}, evaluated ${ok} of ${toEval.length} (worth ${counts.worth}, maybe ${counts.maybe}), skipped ${counts.skip}${limitHit ? ', stop reason: usage limit' : ''}`);

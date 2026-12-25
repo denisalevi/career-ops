@@ -5,7 +5,8 @@
 #   map   Map-only scans of ALL keywords, block by block until each is read to its end
 #         (local/nightly/map-blocks.sh; stops at "map_deadline" at the latest)
 #   full  full scan (companies, boards, local parsers, Map)
-#   eval  Haiku triage + Sonnet evaluation of worth+maybe
+#   eval  Haiku triage + Sonnet evaluation of worth+maybe; after a usage limit the rest
+#         goes to retry-eval.sh (a try every 30 min, done before the next night)
 # One lock: steps never overlap; a step that cannot get the lock in 60 min gives up.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT" || exit 1
@@ -33,7 +34,20 @@ do_mail() {  # job-alert mailbox (homelab/mail); silent no-op without local/mail
   [ -f local/mail-alerts.env ] && [ -d homelab/mail/node_modules ] && timeout 900 node homelab/mail/mail-alerts.mjs >>"$LOG" 2>&1
   return 0
 }
-do_eval() { do_mail; echo "[$(date -Is)] eval" >>"$LOG"; timeout 21600 node local/nightly/triage-eval.mjs >>"$LOG.eval-stdout" 2>&1; }
+# A retry loop (retry-eval.sh) holds data/nightly/.retry-lock while it runs.
+retry_running() { [ -f data/nightly/.retry-lock ] && ! flock -n data/nightly/.retry-lock true; }
+do_eval() {
+  do_mail
+  if retry_running; then echo "[$(date -Is)] eval: a retry loop is running, it evaluates the new finds" >>"$LOG"; return; fi
+  echo "[$(date -Is)] eval" >>"$LOG"
+  timeout 21600 node local/nightly/triage-eval.mjs >>"$LOG.eval-stdout" 2>&1
+  # Cut short by a usage limit: hand what is still pending to the retry loop
+  # (every retry_wait_min minutes until done; it yields before the next nightly).
+  if tail -5 "$LOG.eval-stdout" | grep -q "stop reason: usage limit" && [ "$(grep -c '^- \[ \]' data/pipeline.md)" -gt 0 ]; then
+    echo "[$(date -Is)] eval: usage limit, pending roles go to retry-eval.sh" >>"$LOG"
+    setsid nohup sh local/nightly/retry-eval.sh </dev/null >/dev/null 2>&1 9>&- &
+  fi
+}
 case "$1" in
   map) do_map ;; full) do_full ;; eval) do_eval ;; mail) do_mail ;;
   # The Map catalog is rebuilt at about 01:40 Europe/Berlin time when it is rebuilt: full scan

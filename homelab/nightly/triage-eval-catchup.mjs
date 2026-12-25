@@ -24,7 +24,10 @@ const JOBS_PER_WORKER = Number(CFG.jobs_per_worker) || 4;
 const argv = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const PARALLEL = Number(argv('--parallel', CFG.workers || 3));
 const atToday = (hm) => { const [h, mi] = hm.split(':').map(Number); const d = new Date(); const berlin = new Date(d.toLocaleString('en-US', { timeZone: CFG.timezone || 'Europe/Berlin' })); const off = d - berlin; const t = new Date(berlin); t.setHours(h, mi, 0, 0); return t.getTime() + off; };
-const STOP_NEW = atToday(argv('--stop-new', '11:50')), HARD = atToday(argv('--hard', '11:59'));
+// A deadline is HH:MM today, or @<epoch seconds> (retry-eval.sh passes one that may fall after midnight).
+const atTime = (v) => (/^@\d+$/.test(v) ? Number(v.slice(1)) * 1000 : atToday(v));
+const STOP_NEW = atTime(argv('--stop-new', '11:50')), HARD = atTime(argv('--hard', '11:59'));
+const LIMIT_RE = /usage limit|limit reached|rate.?limit|hit your (?:[0-9]+-hour |weekly )?limit|out of extra usage/i;
 let limitHit = false; const children = new Set();
 const WORKER_TIMEOUT_MS = 50 * 60_000;
 const TRIAGE_CHUNK = 120;
@@ -66,10 +69,10 @@ if (pending.length === 0) { log('nothing pending, done'); process.exit(0); }
 // ---------- 2. Haiku triage ----------
 const triage = new Map();
 const chunkStarts = []; for (let c = 0; c < pending.length; c += TRIAGE_CHUNK) chunkStarts.push(c);
-async function triageChunk(c) {
-  const chunk = pending.slice(c, c + TRIAGE_CHUNK);
-  const inFile = join(RUN, `triage-in-${c / TRIAGE_CHUNK + 1}.txt`);
-  const outFile = join(RUN, `triage-out-${c / TRIAGE_CHUNK + 1}.tsv`);
+async function triageChunk(c, list = pending, name = String(c / TRIAGE_CHUNK + 1)) {
+  const chunk = list.slice(c, c + TRIAGE_CHUNK);
+  const inFile = join(RUN, `triage-in-${name}.txt`);
+  const outFile = join(RUN, `triage-out-${name}.tsv`);
   writeFileSync(inFile, chunk.map((p) => `${p.id} | ${p.company} | ${p.role} | ${p.location}`).join('\n') + '\n');
   const rel = (f) => f.replace(ROOT + '/', '');
   const prompt = `Triage job postings for the candidate. Read config/profile.yml and modes/_profile.md (target roles, archetypes, location rules, seniority rule), then read ${rel(inFile)}.
@@ -84,28 +87,45 @@ Never skip a posting just because it looks too senior, and never skip defence ro
 When in doubt between maybe and skip, choose maybe.
 Write ${rel(outFile)} as plain TSV, one line per input line, no header: ID<TAB>worth|maybe|skip<TAB>short reason (max 15 words). Every ID must appear exactly once. Then reply DONE.`;
   const r = await run('claude', ['-p', prompt, '--model', 'haiku', '--allowedTools', `Read,Edit(${rel(outFile)})`], { timeout: 15 * 60_000 });
-  if (!existsSync(outFile)) { log(`triage chunk ${c / TRIAGE_CHUNK + 1} FAILED (code ${r.code}): ${r.stdout.slice(-300)} ${r.stderr.slice(-300)}`); return; }
+  if (!existsSync(outFile)) {
+    log(`triage chunk ${name} FAILED (code ${r.code}): ${r.stdout.slice(-300)} ${r.stderr.slice(-300)}`);
+    // A usage limit in triage ends the run as 'usage limit', so the retry loop picks it up again.
+    if (LIMIT_RE.test(r.stdout.slice(-2000) + r.stderr.slice(-2000))) limitHit = true;
+    return;
+  }
   for (const l of readFileSync(outFile, 'utf8').split('\n')) {
     const [id, g, reason] = l.split('\t');
     if (id && /^(worth|maybe|skip)$/.test((g || '').trim())) triage.set(id.trim(), { group: g.trim(), reason: (reason || '').trim() });
   }
-  log(`triage chunk ${c / TRIAGE_CHUNK + 1} done`);
+  log(`triage chunk ${name} done`);
 }
 // --reuse-triage: take the groups an earlier run of today already wrote (matched on
 // company | title | location), so a restart does not pay for the Haiku pass twice.
 if (args.includes('--reuse-triage')) {
   const byKey = new Map();
-  for (const f of readdirSync(RUN).filter((x) => /^triage-in-\d+\.txt$/.test(x))) {
-    const outF = join(RUN, f.replace('triage-in', 'triage-out').replace('.txt', '.tsv'));
+  // Today's catch-up dir first, then the previous day's (a run carried over midnight).
+  const prevDay = new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  // The nightly's own triage dirs too: a nightly cut short by a usage limit hands its triage on.
+  const dirs = [RUN, join(ROOT, 'batch/nightly', today), join(ROOT, 'batch/nightly', `${prevDay}-catchup`), join(ROOT, 'batch/nightly', prevDay)].filter((d) => existsSync(d));
+  for (const [d, f] of dirs.slice().reverse().flatMap((d) => readdirSync(d).filter((x) => /^triage-in-[\w-]+\.txt$/.test(x)).map((x) => [d, x]))) {
+    const outF = join(d, f.replace('triage-in', 'triage-out').replace('.txt', '.tsv'));
     if (!existsSync(outF)) continue;
     const g = new Map(readFileSync(outF, 'utf8').split('\n').map((l) => l.split('\t')).filter((c) => c[0] && /^(worth|maybe|skip)$/.test((c[1] || '').trim())).map((c) => [c[0].trim(), { group: c[1].trim(), reason: (c[2] || '').trim() }]));
-    for (const l of readFileSync(join(RUN, f), 'utf8').split('\n')) {
+    for (const l of readFileSync(join(d, f), 'utf8').split('\n')) {
       const i = l.indexOf(' | '); if (i < 0) continue;
       const hit = g.get(l.slice(0, i).trim()); if (hit) byKey.set(l.slice(i + 3).replace(/\s+/g, ' ').trim(), hit);
     }
   }
   for (const p of pending) { const hit = byKey.get(`${p.company} | ${p.role} | ${p.location}`.replace(/\s+/g, ' ').trim()); if (hit) triage.set(p.id, hit); }
   log(`reused triage for ${triage.size} of ${pending.length}`);
+  // Roles no earlier run triaged (e.g. new finds of tonight's scan) get the Haiku pass now.
+  const rest = pending.filter((p) => !triage.has(p.id));
+  if (rest.length) {
+    const tag = `r${Date.now().toString(36)}`;
+    const starts = []; for (let c = 0; c < rest.length; c += TRIAGE_CHUNK) starts.push(c);
+    let i = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (i < starts.length) { const k = i++; await triageChunk(starts[k], rest, `${tag}-${k + 1}`); } }));
+    log(`triaged ${rest.filter((p) => triage.has(p.id)).length} of ${rest.length} not triaged before`);
+  }
 } else {
 { let i = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (i < chunkStarts.length) { const k = i++; await triageChunk(chunkStarts[k]); } })); }
 }
@@ -203,7 +223,7 @@ function worker(jobs, k) {
     const t = setTimeout(() => { p.kill('SIGTERM'); log(`worker ${k} timed out`); }, Math.min(WORKER_TIMEOUT_MS, Math.max(1000, HARD - Date.now())));
     p.on('close', (code) => {
       clearTimeout(t); children.delete(p); writeFileSync(out, buf);
-      if (/usage limit|limit reached|rate.?limit|hit your (?:[0-9]+-hour |weekly )?limit|out of extra usage/i.test(buf.slice(-2000))) { limitHit = true; log(`worker ${k}: usage limit seen, no new groups`); }
+      if (LIMIT_RE.test(buf.slice(-2000))) { limitHit = true; log(`worker ${k}: usage limit seen, no new groups`); }
       log(`worker ${k} done (code ${code}, ${jobs.length} jobs)`); res();
     });
   });

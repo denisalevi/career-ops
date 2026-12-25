@@ -8,6 +8,7 @@
   "map_max_scans_per_block": 12,
   "workers": 3,
   "jobs_per_worker": 4,
+  "retry_wait_min": 30,
   "triage_location_rule": "Location: roles in Europe (incl. UK, Norway, Switzerland) or fully remote / remote-from-Europe are workable. Roles only in the US, Canada, Latin America, Asia, India, Australia or Africa are out of scope: skip them. If the location is missing or N/A, decide from the company: a clearly non-European employer (e.g. a US university or national lab) is skip; otherwise use the title.",
   "region_tags": "Start tracker notes with exactly one region tag: [Germany], [Scandinavia], [Remote], [Europe]; [Outside] for roles outside Europe",
   "worker_rules": "All archetypes in modes/_profile.md are equally targeted (no primary/secondary ranking). Location is a label, never a score: do not raise or lower the score because of where the role is. NEVER skip or mark down for being too senior (score on fit, add \"too senior\" to the tracker notes and state the years asked in the report); defence is not a dealbreaker: score normally, put `[DEFENCE]` after the region tag in the notes and add a `**Defence:**` warning line to the report header.",
@@ -23,5 +24,6 @@
     "overwinter",
     "overwintering"
   ],
-  "_note_always_keep": "Words matched in a role's title or place: such a role is never dropped for its location (nightly triage, closed-posting gate). For the scan's own location filter, add places to portals.yml location_filter.always_allow."
+  "_note_always_keep": "Words matched in a role's title or place: such a role is never dropped for its location (nightly triage, closed-posting gate). For the scan's own location filter, add places to portals.yml location_filter.always_allow.",
+  "_note_retry_wait_min": "After a usage limit cuts the nightly short, retry-eval.sh tries the pending roles again every this many minutes, until done or 30 min before the next start."
 }
