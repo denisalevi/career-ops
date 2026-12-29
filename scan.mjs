@@ -958,6 +958,20 @@ export function buildPostingAgeFilter(maxAgeDays, now = Date.now()) {
   return Object.assign(filter, { cutoff });
 }
 
+// `posting_age_tracked_companies: flag` (homelab): an offer from a tracked
+// company (an employer board in tracked_companies, never a job board or the
+// career-ops Map) is no longer dropped for age while the employer still lists
+// it; it passes with a note "open since <date>, possibly evergreen" so triage
+// and the evaluation see that it is old. Absent or "filter": unchanged.
+export function postingAgeTrackedMode(value) {
+  return String(value ?? "filter").trim().toLowerCase() === "flag" ? "flag" : "filter";
+}
+export function evergreenNote(job) {
+  const at = typeof job?.postedAt === "number" && Number.isFinite(job.postedAt) && job.postedAt > 0 ? new Date(job.postedAt).toISOString().slice(0, 10) : null;
+  const flag = at ? `open since ${at}, possibly evergreen` : "open a long time, possibly evergreen";
+  return typeof job?.note === "string" && job.note.trim() ? `${job.note.trim()}; ${flag}` : flag;
+}
+
 // The latest moment a scan-history day (YYYY-MM-DD) can end anywhere: its UTC
 // start plus 36 hours, the end of that date at UTC-12. `posted_at` is a UTC
 // day and `first_seen` a local one, so either may be read here; this bound is
@@ -5616,6 +5630,8 @@ async function main() {
 
   const locationFilter = buildLocationFilter(config.location_filter);
   const postingAgeFilter = buildPostingAgeFilter(config.max_posting_age_days);
+  const trackedAgeMode = postingAgeTrackedMode(config.posting_age_tracked_companies);
+  let totalEvergreenFlagged = 0;
   const postedDateFilter = buildPostedDateFilter(effectiveAfter, postedBefore);
 
   // Same bound the filter above uses, widened by max_posting_age_days when set.
@@ -6120,7 +6136,8 @@ async function main() {
           if (status >= 200 && status < 300) observation.successfulResponses++;
         },
       }),
-      sinceMs: earlyStopSinceMs,
+      // Tracked employer boards read in full under posting_age_tracked_companies: flag.
+      sinceMs: trackedAgeMode === "flag" && !company._isBoard && effectiveAfter == null ? undefined : earlyStopSinceMs,
       includeUndated: true,
       locationHints: config.location_filter,
       // A provider that serves extra language versions of a posting at extra
@@ -6328,7 +6345,10 @@ async function main() {
         }
         if (!company._isBoard) employerLocationAccepted.add(locationUrl);
         const knownSince = historyDates.get(seenJobKey(offerPostingUrl(job) || job.url));
-        if (!postingAgeFilter(job.postedAt, job.minAgeDays, knownSince)) {
+        if (!postingAgeFilter(job.postedAt, job.minAgeDays, knownSince) && trackedAgeMode === "flag" && !company._isBoard) {
+          job.note = evergreenNote(job);
+          totalEvergreenFlagged++;
+        } else if (!postingAgeFilter(job.postedAt, job.minAgeDays, knownSince)) {
           totalFilteredPostingAge++;
           st.age++;
           if (!dryRun) ageFilteredOffers.push({ ...job, source: sourceName });
@@ -6926,6 +6946,7 @@ async function main() {
   }
   if (config.max_posting_age_days != null || totalFilteredPostingAge > 0) {
     console.log(`Filtered by age:       ${totalFilteredPostingAge} removed`);
+    if (totalEvergreenFlagged > 0) console.log(`Kept despite age:      ${totalEvergreenFlagged} (tracked companies, flagged possibly evergreen)`);
   }
   // effectiveAfter, not postedAfter — --since sets a lower bound too, and a
   // scan that filtered by date should say so regardless of which flag set it.
