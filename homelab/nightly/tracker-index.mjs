@@ -11,16 +11,18 @@ export const normUrl = (u) => String(u || '').trim().replace(/^http:/, 'https:')
 
 /** @returns {{ byReport: Map, byUrl: Map, byKey: Map }} values { n, company, role, status } */
 export function trackerIndex(root) {
-  const byReport = new Map(), byUrl = new Map(), byKey = new Map(), byTitle = new Map();
+  const byReport = new Map(), byUrl = new Map(), byKey = new Map(), byTitle = new Map(), byKeyAll = new Map();
   const apps = join(root, 'data/applications.md');
-  if (!existsSync(apps)) return { byReport, byUrl, byKey, byTitle };
+  if (!existsSync(apps)) return { byReport, byUrl, byKey, byTitle, byKeyAll };
   for (const l of readFileSync(apps, 'utf8').split('\n')) {
     const c = l.split('|').map((s) => s.trim());
     if (c.length < 10 || !/^\d+$/.test(c[1])) continue;
     const row = { n: c[1].replace(/^0+/, '') || '0', company: c[3], role: c[4], status: c[6] };
     const rep = l.match(/\]\((?:\.\.\/)?reports\/(\d+)-/);
     if (rep) byReport.set(rep[1].replace(/^0+/, ''), row);
-    if (!byKey.has(normKey(row.company, row.role))) byKey.set(normKey(row.company, row.role), row);
+    const k = normKey(row.company, row.role);
+    if (!byKey.has(k)) byKey.set(k, row);
+    if (!byKeyAll.has(k)) byKeyAll.set(k, []); byKeyAll.get(k).push(row);
   }
   const dir = join(root, 'reports');
   if (existsSync(dir)) for (const f of readdirSync(dir)) {
@@ -32,12 +34,20 @@ export function trackerIndex(root) {
     const pl = head.match(/^\*\*(?:Place|Location):\*\*\s*(.+)$/m); if (pl) row.location = pl[1].trim();
   }
   for (const row of byReport.values()) { const t = titleKey(row.role); if (!t) continue; if (!byTitle.has(t)) byTitle.set(t, []); byTitle.get(t).push(row); }
-  return { byReport, byUrl, byKey, byTitle };
+  return { byReport, byUrl, byKey, byTitle, byKeyAll };
 }
 
-/** The tracker row a pending role already has (same posting URL, or same company + role). */
+/**
+ * The tracker row a pending role already has: same posting URL, or same company + role in
+ * a place that does not conflict. The same title in another city or country is another
+ * role (Anthropic's FDE in Munich is not its FDE in London) and is evaluated on its own.
+ */
 export function inTracker(idx, p) {
-  return idx.byUrl.get(normUrl(p.url)) || idx.byUrl.get(canonUrl(p.url)) || idx.byKey.get(normKey(p.company, p.role))
+  const k = normKey(p.company, p.role);
+  const sameKey = idx.byKeyAll
+    ? (idx.byKeyAll.get(k) || []).find((r) => placeMatch(r.location, p.location) !== 'different')
+    : idx.byKey.get(k);
+  return idx.byUrl.get(normUrl(p.url)) || idx.byUrl.get(canonUrl(p.url)) || sameKey
     || (idx.byTitle?.get(titleKey(p.role)) || []).find((r) => samePosting(r, p)) || null;
 }
 

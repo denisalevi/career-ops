@@ -74,3 +74,20 @@ test('distinct roles at one employer, or one title at two employers, stay apart'
     { id: 'c', company: 'Hereon', role: 'Postdoc: Corrosion Inhibition of Magnesium Alloys', location: 'Geesthacht' }];
   assert.deepEqual([...repeatsWithin(q).keys()], ['b']);
 });
+
+test('same company and title in another city is another role', () => {
+  const r = mkdtempSync(join(tmpdir(), 'ti-loc-'));
+  mkdirSync(join(r, 'reports'));
+  mkdirSync(join(r, 'data'));
+  writeFileSync(join(r, 'data/applications.md'), `| # | Date | Company | Role | Score | Status | PDF | Report | Notes |
+|---|------|---------|------|-------|--------|-----|--------|-------|
+| 5 | 2026-12-29 | Example Lab | Forward Deployed Engineer | 3.7/5 | Evaluated | ❌ | [050](../reports/050-ex-2026-12-29.md) | x |
+`);
+  writeFileSync(join(r, 'reports/050-ex-2026-12-29.md'), '# Evaluation\n\n**Place:** London, UK\n**URL:** https://boards.example/jobs/1\n');
+  const idx = trackerIndex(r);
+  const role = { company: 'Example Lab', role: 'Forward Deployed Engineer' };
+  assert.equal(inTracker(idx, { ...role, url: 'https://boards.example/jobs/2', location: 'Munich, Germany' }), null);
+  assert.equal(inTracker(idx, { ...role, url: 'https://boards.example/jobs/3', location: 'Paris, France' }), null);
+  assert.equal(inTracker(idx, { ...role, url: 'https://boards.example/jobs/4', location: 'London' }).n, '5');
+  assert.equal(inTracker(idx, { ...role, url: 'https://boards.example/jobs/5', location: '' }).n, '5'); // place unknown: still one role
+});
